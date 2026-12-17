@@ -1,0 +1,1451 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Camera,
+  CheckCircle2,
+  Coins,
+  Download,
+  FileSpreadsheet,
+  Globe,
+  History,
+  Layers,
+  Loader2,
+  LogOut,
+  Percent,
+  Plug,
+  Rocket,
+  Search,
+  Settings,
+  ShoppingBag,
+  Smartphone,
+  Sparkles,
+  Store,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Upload,
+  User,
+} from "lucide-react";
+import { ApiError, api } from "./api";
+import { BillingModal } from "./components/BillingModal";
+import { InstantStorefront } from "./components/InstantStorefront";
+import { IntegrationsModal } from "./components/IntegrationsModal";
+import { LandingPage } from "./components/LandingPage";
+import { LoginView } from "./components/LoginView";
+import { ProductCard } from "./components/ProductCard";
+import { ProductModal } from "./components/ProductModal";
+import { SellerStoreOrdersView } from "./components/SellerStoreOrdersView";
+import { SettingsModal } from "./components/SettingsModal";
+import { ShelfOverlay } from "./components/ShelfOverlay";
+import { StoreLaunchGuideModal } from "./components/StoreLaunchGuideModal";
+import { StorefrontView } from "./components/StorefrontView";
+import { LanguageSwitcher, useI18n } from "./i18n";
+import type {
+  AppSettings,
+  ImageMode,
+  IntegrationsView,
+  ProductItem,
+  RoundingMode,
+  SampleImage,
+  ScanRecord,
+  ScanSummary,
+  UserProfile,
+  WalletStatus,
+} from "./types";
+
+type AppView = "workspace" | "storefront" | "my_store";
+
+const PRICE_PRESETS = [-30, -20, -10, 0, 15, 30, 50, 100];
+
+export default function App() {
+  const { lang, t } = useI18n();
+  // Auth & Landing state
+  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [showAuthScreen, setShowAuthScreen] = useState(false);
+  const [publicMode, setPublicMode] = useState(false);
+  const [publicInstantSlug, setPublicInstantSlug] = useState<string | null>(null);
+
+  const [view, setView] = useState<AppView>("workspace");
+  const [isMasterCatalog, setIsMasterCatalog] = useState(false);
+  const [newOrdersCount, setNewOrdersCount] = useState(0);
+  const [scans, setScans] = useState<ScanSummary[]>([]);
+  const [activeScan, setActiveScan] = useState<ScanRecord | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [integrations, setIntegrations] = useState<IntegrationsView | null>(null);
+  const [wallet, setWallet] = useState<WalletStatus | null>(null);
+
+  const [scanning, setScanning] = useState(false);
+  const [scanStageText, setScanStageText] = useState("");
+  const [enrichingAll, setEnrichingAll] = useState(false);
+  const [enrichingIds, setEnrichingIds] = useState<Record<string, boolean>>({});
+  const [publishingPlatform, setPublishingPlatform] = useState<string | null>(null);
+  const [exportingFmt, setExportingFmt] = useState<string | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const [hoveredProductId, setHoveredProductId] = useState<string | null>(null);
+  const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
+  const [storefrontProduct, setStorefrontProduct] = useState<ProductItem | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showIntegrations, setShowIntegrations] = useState(false);
+  const [showBilling, setShowBilling] = useState(false);
+  const [showLaunchGuide, setShowLaunchGuide] = useState(false);
+  const [billingShortfall, setBillingShortfall] = useState<string | null>(null);
+
+  // Filters & bulk ±% pricing controls
+  const [searchTerm, setSearchTerm] = useState("");
+  const [rowFilter, setRowFilter] = useState<number | "all">("all");
+  const [catFilter, setCatFilter] = useState<string>("הכל");
+  const [exchangeDraft, setExchangeDraft] = useState<string>("0.11");
+  const [adjustDraft, setAdjustDraft] = useState<number>(25);
+  const [roundingDraft, setRoundingDraft] = useState<RoundingMode>("whole");
+  const [applyingPricing, setApplyingPricing] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  const syncPricingDrafts = (scan: ScanRecord) => {
+    setExchangeDraft(String(scan.exchange_rate));
+    setAdjustDraft(scan.markup_percent);
+    setRoundingDraft(scan.rounding_mode || "whole");
+  };
+
+  const refreshWallet = async () => {
+    const w = await api.getWallet();
+    setWallet(w);
+  };
+
+  const loadUserWorkspace = async () => {
+    const [setRes, intRes, scansRes, walRes, storeRes] = await Promise.all([
+      api.getSettings(),
+      api.getIntegrations(),
+      api.listScans(),
+      api.getWallet(),
+      api.getMyStore().catch(() => null),
+    ]);
+    setSettings(setRes);
+    setIntegrations(intRes);
+    setScans(scansRes.scans);
+    setWallet(walRes);
+    if (storeRes) setNewOrdersCount(storeRes.new_orders_count);
+
+    if (scansRes.scans.length > 0) {
+      const latest = await api.getScan(scansRes.scans[0].id);
+      setActiveScan(latest);
+      setIsMasterCatalog(false);
+      syncPricingDrafts(latest);
+    } else {
+      setActiveScan(null);
+      setIsMasterCatalog(false);
+    }
+  };
+
+  const openMasterCatalog = async () => {
+    setStatusBanner(null);
+    const master = await api.getMasterCatalog();
+    setActiveScan(master);
+    setIsMasterCatalog(true);
+    syncPricingDrafts(master);
+    setView("workspace");
+    setRowFilter("all");
+    setCatFilter("הכל");
+    setSearchTerm("");
+  };
+
+  useEffect(() => {
+    const boot = async () => {
+      try {
+        const path = window.location.pathname;
+        if (path.startsWith("/s/")) {
+          const slug = path.replace("/s/", "").split("/")[0];
+          setPublicInstantSlug(slug);
+          setPublicMode(true);
+          setAuthChecked(true);
+          return;
+        }
+        if (path.startsWith("/p/")) {
+          const pid = path.replace("/p/", "").split("/")[0];
+          const res = await api.getPublicProduct(pid);
+          setActiveScan(res.scan);
+          setStorefrontProduct(res.product);
+          setPublicMode(true);
+          setView("storefront");
+          setAuthChecked(true);
+          return;
+        }
+        if (path.startsWith("/store/")) {
+          const sid = path.replace("/store/", "").split("/")[0];
+          const scanData = await api.getPublicStore(sid);
+          setActiveScan(scanData);
+          setPublicMode(true);
+          setView("storefront");
+          setAuthChecked(true);
+          return;
+        }
+        if (path === "/login") {
+          setShowAuthScreen(true);
+        }
+
+        const me = await api.getMe();
+        if (me.authenticated && me.user) {
+          setUser(me.user);
+          await loadUserWorkspace();
+          if (window.location.search.includes("shopify_connected=1")) {
+            setStatusBanner({
+              kind: "ok",
+              text: "Shopify connected via 1-Click OAuth! You can now auto-publish directly to your Shopify store.",
+            });
+            window.history.replaceState({}, "", "/");
+          }
+        }
+      } catch (err) {
+        setStatusBanner({
+          kind: "err",
+          text: err instanceof Error ? err.message : "שגיאה בטעינת המערכת",
+        });
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    boot();
+  }, []);
+
+  const handleAuthenticated = async (loggedInUser: UserProfile) => {
+    setUser(loggedInUser);
+    setShowAuthScreen(false);
+    setStatusBanner(null);
+    window.history.pushState({}, "", "/");
+    await loadUserWorkspace();
+  };
+
+  const handleLogout = async () => {
+    await api.logout();
+    setUser(null);
+    setActiveScan(null);
+    setScans([]);
+    setIntegrations(null);
+    setSettings(null);
+    setWallet(null);
+    setShowAuthScreen(false);
+    setView("workspace");
+    window.history.pushState({}, "", "/");
+  };
+
+  const refreshScanList = async () => {
+    const res = await api.listScans();
+    setScans(res.scans);
+  };
+
+  const loadScan = async (scanId: string) => {
+    setStatusBanner(null);
+    const data = await api.getScan(scanId);
+    setActiveScan(data);
+    setIsMasterCatalog(false);
+    syncPricingDrafts(data);
+    setRowFilter("all");
+    setCatFilter("הכל");
+    setSearchTerm("");
+    setStorefrontProduct(null);
+  };
+
+  const handleUploadFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/i.test(f.name));
+    if (files.length === 0) return;
+
+    setScanning(true);
+    setStatusBanner(null);
+    let lastScan: ScanRecord | null = null;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        setScanStageText(
+          files.length > 1
+            ? `Batch scanning photo ${i + 1} of ${files.length}: ${f.name} (YOLO-World + Gemini 3.5 Flash + SerpAPI)...`
+            : `Analyzing ${f.name} with YOLO-World + Gemini 3.5 Flash + SerpAPI...`
+        );
+        lastScan = await api.uploadShelf(f, true, lang);
+      }
+
+      await refreshScanList();
+      if (files.length > 1) {
+        const master = await api.getMasterCatalog();
+        setActiveScan(master);
+        setIsMasterCatalog(true);
+        syncPricingDrafts(master);
+        setView("workspace");
+        setStatusBanner({
+          kind: "ok",
+          text: `Batch complete! ${files.length} shelf photos merged into your Master Catalog (${master.product_count} unique verified products).`,
+        });
+      } else if (lastScan) {
+        setActiveScan(lastScan);
+        setIsMasterCatalog(false);
+        syncPricingDrafts(lastScan);
+        setView("workspace");
+      }
+    } catch (err) {
+      setStatusBanner({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Error scanning shelf photo",
+      });
+    } finally {
+      setScanning(false);
+      setScanStageText("");
+    }
+  };
+
+  const applyBulkPricing = async (
+    nextPercent = adjustDraft,
+    nextExchange?: number,
+    nextRounding = roundingDraft,
+    sameCurrencyMode = false
+  ) => {
+    if (!activeScan) return;
+    setApplyingPricing(true);
+    try {
+      const rate =
+        nextExchange !== undefined
+          ? nextExchange
+          : parseFloat(exchangeDraft) || activeScan.exchange_rate;
+      const payload = {
+        exchange_rate: rate,
+        markup_percent: nextPercent,
+        rounding_mode: nextRounding,
+        sell_currency: sameCurrencyMode ? activeScan.shelf_currency : undefined,
+      };
+      const updated = isMasterCatalog
+        ? await api.updateMasterPricing(payload)
+        : await api.updateScanPricing(activeScan.id, payload);
+      setActiveScan(updated);
+      syncPricingDrafts(updated);
+      setStatusBanner({
+        kind: "ok",
+        text:
+          nextPercent === 0
+            ? "כל המחירים עודכנו למחיר המדויק שמופיע בתמונה (0%)."
+            : nextPercent > 0
+            ? `כל המחירים בקטלוג הועלו ב-${nextPercent}% ביחס למחיר בתמונה.`
+            : `כל המחירים בקטלוג הוזלו ב-${Math.abs(nextPercent)}% ביחס למחיר בתמונה.`,
+      });
+    } finally {
+      setApplyingPricing(false);
+    }
+  };
+
+  const handleEnrichAll = async () => {
+    if (!activeScan) return;
+    setEnrichingAll(true);
+    try {
+      const updated = await api.enrichAll(activeScan.id, 15);
+      setActiveScan(updated);
+      setStatusBanner({
+        kind: "ok",
+        text: "הקטלוג הועשר בפרטים ותמונות מקצועיות מהרשת!",
+      });
+    } finally {
+      setEnrichingAll(false);
+    }
+  };
+
+  const handleCreditError = (err: unknown): boolean => {
+    if (err instanceof ApiError && err.status === 402) {
+      setBillingShortfall(err.message);
+      setShowBilling(true);
+      return true;
+    }
+    return false;
+  };
+
+  const handlePublishPlatform = async (platform: "shopify" | "woocommerce" | "webhook") => {
+    if (!activeScan || !integrations) return;
+    const isReady =
+      (platform === "shopify" && integrations.shopify_ready) ||
+      (platform === "woocommerce" && integrations.woo_ready) ||
+      (platform === "webhook" && integrations.webhook_ready);
+
+    if (!isReady) {
+      setShowIntegrations(true);
+      setStatusBanner({
+        kind: "err",
+        text: `יש להזין קודם את פרטי ה-API של ${platform} בחלון חיבורי ה-API.`,
+      });
+      return;
+    }
+
+    setPublishingPlatform(platform);
+    setStatusBanner(null);
+    try {
+      const resp = isMasterCatalog
+        ? await api.publishMasterCatalog(platform)
+        : await api.publishScan(activeScan.id, platform);
+      const result = resp.result;
+      const updatedRec = "catalog" in resp ? resp.catalog : resp.scan;
+      setActiveScan(updatedRec);
+      await refreshWallet();
+      if (result.ok) {
+        setStatusBanner({
+          kind: "ok",
+          text: `Published to ${platform}: ${result.published_count} products uploaded${
+            result.failed_count > 0 ? ` (${result.failed_count} failed)` : ""
+          }.`,
+        });
+      } else {
+        setStatusBanner({
+          kind: "err",
+          text: `Publish to ${platform} failed: ${result.error || result.errors?.[0] || "Error"}`,
+        });
+      }
+    } catch (err) {
+      if (!handleCreditError(err)) {
+        setStatusBanner({
+          kind: "err",
+          text: err instanceof Error ? err.message : "שגיאה בהעלאה אוטומטית",
+        });
+      }
+    } finally {
+      setPublishingPlatform(null);
+    }
+  };
+
+  const handleExportDownload = async (
+    fmt: "shopify" | "woocommerce" | "shopee" | "ebay" | "amazon" | "excel"
+  ) => {
+    if (!activeScan) return;
+    setExportingFmt(fmt);
+    setStatusBanner(null);
+    try {
+      if (isMasterCatalog) {
+        await api.downloadMasterExport(fmt);
+      } else {
+        await api.downloadExport(activeScan.id, fmt);
+      }
+      setActiveScan((prev) => (prev ? { ...prev, export_unlocked: true } : prev));
+      await refreshWallet();
+      setStatusBanner({ kind: "ok", text: `Export (${fmt.toUpperCase()}) downloaded!` });
+    } catch (err) {
+      if (!handleCreditError(err)) {
+        setStatusBanner({
+          kind: "err",
+          text: err instanceof Error ? err.message : "שגיאה בייצוא הקובץ",
+        });
+      }
+    } finally {
+      setExportingFmt(null);
+    }
+  };
+
+  const replaceProductInState = (updated: ProductItem) => {
+    setActiveScan((prev) =>
+      prev
+        ? {
+            ...prev,
+            products: prev.products.map((p) => (p.id === updated.id ? updated : p)),
+          }
+        : prev
+    );
+  };
+
+  const handleEnrichSingle = async (product: ProductItem) => {
+    setEnrichingIds((prev) => ({ ...prev, [product.id]: true }));
+    try {
+      const updated = await api.enrichProduct(product.id);
+      replaceProductInState(updated);
+    } finally {
+      setEnrichingIds((prev) => ({ ...prev, [product.id]: false }));
+    }
+  };
+
+  const handleSwitchImageMode = async (product: ProductItem, mode: ImageMode) => {
+    const updated = await api.updateProduct(product.id, { selected_image_mode: mode });
+    replaceProductInState(updated);
+  };
+
+  const handleTogglePublish = async (product: ProductItem) => {
+    const updated = await api.updateProduct(product.id, { published: !product.published });
+    replaceProductInState(updated);
+  };
+
+  const handleDeleteSourcePhoto = async () => {
+    if (!activeScan || isMasterCatalog) return;
+    const updated = await api.deleteScanSourceImage(activeScan.id);
+    setActiveScan(updated);
+    setStatusBanner({
+      kind: "ok",
+      text: "Original shelf photo permanently deleted from server — all extracted products remain intact!",
+    });
+  };
+
+  const handleDeleteEntireScan = async (scanId: string) => {
+    await api.deleteScan(scanId);
+    const res = await api.listScans();
+    setScans(res.scans);
+    if (activeScan?.id === scanId) {
+      if (res.scans.length > 0) {
+        await loadScan(res.scans[0].id);
+      } else {
+        setActiveScan(null);
+      }
+    }
+    setStatusBanner({ kind: "ok", text: "Scan and all associated image files permanently deleted." });
+  };
+
+  const handleDeleteProduct = async (product: ProductItem) => {
+    await api.deleteProduct(product.id);
+    setActiveScan((prev) =>
+      prev
+        ? {
+            ...prev,
+            product_count: prev.products.length - 1,
+            products: prev.products.filter((p) => p.id !== product.id),
+          }
+        : prev
+    );
+  };
+
+  const openSharePage = (product: ProductItem) => {
+    setEditingProduct(null);
+    setStorefrontProduct(product);
+    setView("storefront");
+    window.history.pushState({}, "", `/p/${product.id}`);
+  };
+
+  const rowsAvailable = useMemo(() => {
+    if (!activeScan) return [];
+    return Array.from(new Set(activeScan.products.map((p) => p.shelf_row))).sort((a, b) => a - b);
+  }, [activeScan]);
+
+  const categoriesAvailable = useMemo(() => {
+    if (!activeScan) return ["הכל"];
+    return ["הכל", ...Array.from(new Set(activeScan.products.map((p) => p.category)))];
+  }, [activeScan]);
+
+  const filteredProducts = useMemo(() => {
+    if (!activeScan) return [];
+    const q = searchTerm.trim().toLowerCase();
+    return activeScan.products.filter((p) => {
+      if (rowFilter !== "all" && p.shelf_row !== rowFilter) return false;
+      if (catFilter !== "הכל" && p.category !== catFilter) return false;
+      if (q) {
+        const hay = `${p.title} ${p.brand} ${p.variant} ${p.category} ${p.ocr_raw_text}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [activeScan, rowFilter, catFilter, searchTerm]);
+
+  const activePublishedCount = useMemo(
+    () => (activeScan ? activeScan.products.filter((p) => p.published).length : 0),
+    [activeScan]
+  );
+
+  const connectedApisCount = useMemo(() => {
+    if (!integrations) return 0;
+    return [
+      integrations.shopify_ready,
+      integrations.woo_ready,
+      integrations.webhook_ready,
+      integrations.has_gemini_key,
+      integrations.has_serpapi_key,
+      integrations.has_google_cse_key,
+    ].filter(Boolean).length;
+  }, [integrations]);
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+      </div>
+    );
+  }
+
+  // Public Unified Instant Storefront (/s/:slug)
+  if (publicMode && publicInstantSlug) {
+    return <InstantStorefront slug={publicInstantSlug} />;
+  }
+
+  // Public read-only storefront/product page
+  if (publicMode && activeScan) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
+        <div className="max-w-5xl mx-auto">
+          <StorefrontView
+            scan={activeScan}
+            focusedProduct={storefrontProduct}
+            onSelectProduct={(p) => {
+              setStorefrontProduct(p);
+              window.history.pushState({}, "", p ? `/p/${p.id}` : `/store/${activeScan.id}`);
+            }}
+            onBackToStudio={() => {
+              window.location.href = "/";
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Unauthenticated visitor: Marketing Landing Page -> Gmail OTP Login
+  if (!user) {
+    if (showAuthScreen) {
+      return (
+        <LoginView
+          onAuthenticated={handleAuthenticated}
+          onBackToLanding={() => {
+            setShowAuthScreen(false);
+            window.history.pushState({}, "", "/");
+          }}
+        />
+      );
+    }
+    return (
+      <LandingPage
+        onStartAuth={() => {
+          setShowAuthScreen(true);
+          window.history.pushState({}, "", "/login");
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 pb-20 sm:pb-0">
+      {/* Hidden file inputs: Multi-Photo Batch Upload (10+ at once) + Direct Mobile Rear Camera */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            handleUploadFiles(e.target.files);
+          }
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            handleUploadFiles(e.target.files);
+          }
+          e.target.value = "";
+        }}
+      />
+
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-[1520px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              onClick={() => {
+                setView("workspace");
+                setStorefrontProduct(null);
+                window.history.pushState({}, "", "/");
+              }}
+              className="flex items-center gap-2 cursor-pointer shrink-0"
+            >
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm">
+                <Camera className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="font-black text-base text-slate-900 leading-none">
+                  ShelfDrop <span className="text-indigo-600">AI</span>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 hidden sm:block">
+                  {t.brandSub}
+                </div>
+              </div>
+            </div>
+
+            <nav className="hidden lg:flex items-center gap-1 mx-2 bg-slate-100 p-1 rounded-xl">
+              <button
+                onClick={() => {
+                  setView("workspace");
+                  setStorefrontProduct(null);
+                  window.history.pushState({}, "", "/");
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                  view === "workspace" && !isMasterCatalog
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {t.tabStudio}
+              </button>
+              {scans.length > 0 && (
+                <button
+                  onClick={openMasterCatalog}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                    view === "workspace" && isMasterCatalog
+                      ? "bg-white text-indigo-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  Master Catalog ({scans.length})
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setView("my_store");
+                  setStorefrontProduct(null);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                  view === "my_store"
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" />
+                My Store & Orders
+                {newOrdersCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px]">
+                    {newOrdersCount}
+                  </span>
+                )}
+              </button>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <LanguageSwitcher />
+
+            {/* Smartphone Camera Button */}
+            <button
+              onClick={() => cameraInputRef.current?.click()}
+              disabled={scanning}
+              className="px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+            >
+              <Smartphone className="w-4 h-4" />
+              <span className="hidden sm:inline">{t.btnCamera}</span>
+            </button>
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={scanning}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+            >
+              <Upload className="w-4 h-4" />
+              <span className="hidden md:inline">{t.btnUpload}</span>
+            </button>
+
+            {/* Credits Wallet Pill */}
+            {wallet && (
+              <button
+                onClick={() => {
+                  setBillingShortfall(null);
+                  setShowBilling(true);
+                }}
+                className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-black flex items-center gap-1.5 transition"
+                title={t.walletTitle}
+              >
+                <Coins className="w-4 h-4 text-amber-600" />
+                <span>{wallet.credits_balance}</span>
+                <span className="hidden sm:inline font-bold">{t.btnCredits}</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => setShowIntegrations(true)}
+              className="px-2.5 sm:px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-800 flex items-center gap-1.5 transition"
+              title={t.btnApis}
+            >
+              <Plug className="w-4 h-4 text-indigo-600" />
+              <span className="hidden xl:inline">{t.btnApis}</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px]">
+                {connectedApisCount}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setShowSettings(true)}
+              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
+              title="הגדרות כלליות"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-1 bg-slate-100 rounded-xl px-2 py-1.5 border border-slate-200">
+              <User className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <span
+                className="text-xs font-semibold text-slate-700 max-w-[120px] truncate hidden lg:inline"
+                dir="ltr"
+                title={user.email}
+              >
+                {user.email}
+              </span>
+              <button
+                onClick={handleLogout}
+                className="p-1 rounded-lg hover:bg-rose-100 text-slate-500 hover:text-rose-600 transition"
+                title="התנתק והחלף חשבון Gmail"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {statusBanner && (
+          <div
+            className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+              statusBanner.kind === "ok"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-rose-50 border-rose-200 text-rose-800"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {statusBanner.kind === "ok" && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+              <span>{statusBanner.text}</span>
+            </div>
+            <button onClick={() => setStatusBanner(null)} className="underline shrink-0">
+              סגור
+            </button>
+          </div>
+        )}
+
+        {scanning && (
+          <div className="p-6 rounded-3xl bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+              <Loader2 className="w-6 h-6 animate-spin" />
+            </div>
+            <div>
+              <div className="font-black text-lg">מנתח את תמונת המדף בחשבון שלך...</div>
+              <div className="text-sm text-indigo-100 mt-0.5">{scanStageText}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Quick launcher bar: Clean Private Camera/Upload + Personal Scans Only (No test sample clutter!) */}
+        {view === "workspace" && (
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Mobile Camera + Upload Card */}
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0 && !scanning) {
+                  handleUploadFiles(e.dataTransfer.files);
+                }
+              }}
+              className="lg:col-span-7 bg-white rounded-2xl border-2 border-dashed border-indigo-200 hover:border-indigo-400 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 transition"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <Camera className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="font-extrabold text-sm text-slate-900">{t.dropTitle}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{t.dropSub}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                <button
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="flex-1 sm:flex-none py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  {t.btnOpenCam}
+                </button>
+                <button
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex-1 sm:flex-none py-2.5 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <Upload className="w-4 h-4" />
+                  {t.btnPickFile}
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-2">
+              <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-slate-500" />
+                {t.myScans} ({scans.length})
+              </div>
+              {scans.length === 0 ? (
+                <div className="text-xs text-slate-400 py-2">{t.noScansYet}</div>
+              ) : (
+                <div className="flex flex-col gap-1.5 max-h-24 overflow-y-auto">
+                  {scans.slice(0, 8).map((sc) => (
+                    <div
+                      key={sc.id}
+                      className={`px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-1 transition ${
+                        activeScan?.id === sc.id
+                          ? "bg-indigo-50 text-indigo-800 font-bold"
+                          : "hover:bg-slate-50 text-slate-600"
+                      }`}
+                    >
+                      <button
+                        onClick={() => loadScan(sc.id)}
+                        className="flex-1 text-start truncate"
+                      >
+                        {sc.filename}
+                      </button>
+                      <span className="text-[10px] bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+                        {sc.product_count}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEntireScan(sc.id)}
+                        className="p-1 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600 shrink-0"
+                        title="Delete scan and all its images permanently"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* My Built-In Instant Store & Orders Dashboard (for sellers with NO Shopify/Woo store!) */}
+        {view === "my_store" && <SellerStoreOrdersView />}
+
+        {/* Active Scan Storefront */}
+        {activeScan && view === "storefront" && (
+          <StorefrontView
+            scan={activeScan}
+            focusedProduct={storefrontProduct}
+            onSelectProduct={(p) => {
+              setStorefrontProduct(p);
+              window.history.pushState({}, "", p ? `/p/${p.id}` : `/store/${activeScan.id}`);
+            }}
+            onBackToStudio={() => {
+              setView("workspace");
+              setStorefrontProduct(null);
+              window.history.pushState({}, "", "/");
+            }}
+          />
+        )}
+
+        {/* Active Scan Workspace */}
+        {activeScan && view === "workspace" && (
+          <>
+            {/* Bulk ±% Pricing Control Panel */}
+            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                      adjustDraft < 0
+                        ? "bg-amber-100 text-amber-700"
+                        : adjustDraft > 0
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {adjustDraft < 0 ? (
+                      <TrendingDown className="w-4 h-4" />
+                    ) : adjustDraft > 0 ? (
+                      <TrendingUp className="w-4 h-4" />
+                    ) : (
+                      <Percent className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-900">
+                      {t.pricingPanelTitle}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {adjustDraft === 0
+                        ? t.pricingExact
+                        : adjustDraft > 0
+                        ? t.pricingHigher(adjustDraft)
+                        : t.pricingLower(adjustDraft)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {PRICE_PRESETS.map((pct) => {
+                    const active = adjustDraft === pct;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => {
+                          setAdjustDraft(pct);
+                          applyBulkPricing(pct);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                          active
+                            ? pct < 0
+                              ? "bg-amber-500 border-amber-500 text-white shadow-sm"
+                              : pct > 0
+                              ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
+                              : "bg-slate-900 border-slate-900 text-white shadow-sm"
+                            : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {pct > 0 ? `+${pct}%` : `${pct}%`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                  <span className="text-[11px] font-bold text-amber-700">-80%</span>
+                  <input
+                    type="range"
+                    min={-80}
+                    max={200}
+                    step={5}
+                    value={Math.max(-80, Math.min(200, adjustDraft))}
+                    onChange={(e) => setAdjustDraft(Number(e.target.value))}
+                    className="flex-1 accent-indigo-600"
+                  />
+                  <span className="text-[11px] font-bold text-emerald-700">+200%</span>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="font-semibold text-slate-600">{t.changePct}</span>
+                  <input
+                    type="number"
+                    min={-90}
+                    max={500}
+                    value={adjustDraft}
+                    onChange={(e) => setAdjustDraft(Number(e.target.value))}
+                    className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold text-center"
+                    dir="ltr"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="font-semibold text-slate-600">
+                    {t.rateLabel} ({activeScan.shelf_currency}→{activeScan.sell_currency}):
+                  </span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={exchangeDraft}
+                    onChange={(e) => setExchangeDraft(e.target.value)}
+                    className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-center"
+                    dir="ltr"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExchangeDraft("1");
+                      applyBulkPricing(adjustDraft, 1.0, roundingDraft, true);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700"
+                  >
+                    {t.sameCurrencyBtn}
+                  </button>
+                </div>
+
+                <select
+                  value={roundingDraft}
+                  onChange={(e) => setRoundingDraft(e.target.value as RoundingMode)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white"
+                >
+                  <option value="whole">{t.roundWhole}</option>
+                  <option value="dot90">{t.round90}</option>
+                  <option value="exact">{t.roundExact}</option>
+                </select>
+
+                <button
+                  onClick={() => applyBulkPricing()}
+                  disabled={applyingPricing}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  {applyingPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {t.applyAllBtn(activeScan.products.length)}
+                </button>
+              </div>
+            </section>
+
+            {/* Auto-Publish (API) + Pay-Per-Upload Cost Indicator + Exports */}
+            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-slate-600 flex items-center gap-1.5">
+                  <Coins className="w-3.5 h-3.5 text-amber-600" />
+                  {activeScan.export_unlocked ? (
+                    <span className="text-emerald-700">{t.unlockedMsg}</span>
+                  ) : (
+                    <span>{t.costLine(activePublishedCount)}</span>
+                  )}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1">
+                    <Rocket className="w-4 h-4 text-indigo-600" />
+                    {t.autoPublishLabel}
+                  </span>
+
+                  <button
+                    onClick={() => handlePublishPlatform("shopify")}
+                    disabled={publishingPlatform !== null}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
+                      integrations?.shopify_ready
+                        ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
+                        : "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                    }`}
+                  >
+                    {publishingPlatform === "shopify" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                    )}
+                    {integrations?.shopify_ready ? "Publish to Shopify" : "Connect Shopify API"}
+                  </button>
+
+                  <button
+                    onClick={() => handlePublishPlatform("woocommerce")}
+                    disabled={publishingPlatform !== null}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
+                      integrations?.woo_ready
+                        ? "bg-violet-600 border-violet-600 text-white hover:bg-violet-700"
+                        : "bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100"
+                    }`}
+                  >
+                    {publishingPlatform === "woocommerce" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Rocket className="w-3.5 h-3.5" />
+                    )}
+                    {integrations?.woo_ready ? "Publish to WooCommerce" : "Connect WooCommerce API"}
+                  </button>
+
+                  <button
+                    onClick={() => handlePublishPlatform("webhook")}
+                    disabled={publishingPlatform !== null}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
+                      integrations?.webhook_ready
+                        ? "bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700"
+                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {publishingPlatform === "webhook" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plug className="w-3.5 h-3.5" />
+                    )}
+                    {integrations?.webhook_ready
+                      ? `Send to ${integrations.webhook_platform_label}`
+                      : "Connect TikTok / Webhook"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleEnrichAll}
+                    disabled={enrichingAll}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    {enrichingAll ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Globe className="w-3.5 h-3.5" />
+                    )}
+                    {t.btnEnrichAll}
+                  </button>
+
+                  <button
+                    onClick={() => handleExportDownload("shopify")}
+                    disabled={exportingFmt !== null}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    {exportingFmt === "shopify" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-emerald-600" />
+                    )}
+                    Shopify CSV
+                  </button>
+
+                  <button
+                    onClick={() => handleExportDownload("woocommerce")}
+                    disabled={exportingFmt !== null}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    {exportingFmt === "woocommerce" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-violet-600" />
+                    )}
+                    Woo CSV
+                  </button>
+
+                  <button
+                    onClick={() => handleExportDownload("ebay")}
+                    disabled={exportingFmt !== null}
+                    className="px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1 transition"
+                  >
+                    {exportingFmt === "ebay" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-blue-600" />
+                    )}
+                    eBay US CSV
+                  </button>
+
+                  <button
+                    onClick={() => handleExportDownload("amazon")}
+                    disabled={exportingFmt !== null}
+                    className="px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 text-xs font-bold flex items-center gap-1 transition"
+                  >
+                    {exportingFmt === "amazon" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-amber-600" />
+                    )}
+                    Amazon CSV
+                  </button>
+
+                  <button
+                    onClick={() => handleExportDownload("shopee")}
+                    disabled={exportingFmt !== null}
+                    className="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50/70 hover:bg-orange-100 text-orange-800 text-xs font-bold flex items-center gap-1 transition"
+                  >
+                    {exportingFmt === "shopee" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-orange-600" />
+                    )}
+                    Shopee / Lazada CSV
+                  </button>
+
+                  <button
+                    onClick={() => handleExportDownload("excel")}
+                    disabled={exportingFmt !== null}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    {exportingFmt === "excel" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                    )}
+                    Excel
+                  </button>
+
+                  <button
+                    onClick={() => setShowLaunchGuide(true)}
+                    className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    <Rocket className="w-3.5 h-3.5" />
+                    Launch Store Guide
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setView("my_store");
+                      setStorefrontProduct(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm hover:opacity-95 transition"
+                  >
+                    <Store className="w-3.5 h-3.5" />
+                    {t.btnOpenStore}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Split Workspace: Interactive Shelf Map (or Master Catalog full-width grid) */}
+            <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {!isMasterCatalog && (
+                <div className="xl:col-span-5 xl:sticky xl:top-20">
+                  <ShelfOverlay
+                    scan={activeScan}
+                    products={filteredProducts}
+                    hoveredProductId={hoveredProductId}
+                    selectedProductId={editingProduct?.id || null}
+                    onHoverProduct={setHoveredProductId}
+                    onSelectProduct={(p) => setEditingProduct(p)}
+                    onDeleteSourcePhoto={handleDeleteSourcePhoto}
+                  />
+                </div>
+              )}
+
+              <div className={isMasterCatalog ? "xl:col-span-12 space-y-4" : "xl:col-span-7 space-y-4"}>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder={t.searchPlaceholder}
+                      className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <select
+                    value={rowFilter}
+                    onChange={(e) =>
+                      setRowFilter(e.target.value === "all" ? "all" : Number(e.target.value))
+                    }
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+                  >
+                    <option value="all">{t.allRows} ({activeScan.products.length})</option>
+                    {rowsAvailable.map((r) => (
+                      <option key={r} value={r}>
+                        {t.rowLabel} {r}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={catFilter}
+                    onChange={(e) => setCatFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+                  >
+                    {categoriesAvailable.map((c) => (
+                      <option key={c} value={c}>
+                        {c === "הכל" ? t.allCats : c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {filteredProducts.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                    לא נמצאו מוצרים התואמים לסינון.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredProducts.map((product, idx) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        index={idx}
+                        isHighlighted={hoveredProductId === product.id}
+                        isEnriching={Boolean(enrichingIds[product.id])}
+                        onHover={setHoveredProductId}
+                        onEdit={setEditingProduct}
+                        onEnrich={handleEnrichSingle}
+                        onSwitchImageMode={handleSwitchImageMode}
+                        onTogglePublish={handleTogglePublish}
+                        onDelete={handleDeleteProduct}
+                        onOpenSharePage={openSharePage}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+
+        {/* Empty welcome state — clean & localized */}
+        {!activeScan && !scanning && (
+          <section className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 text-center max-w-2xl mx-auto space-y-4 shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+              <Camera className="w-8 h-8" />
+            </div>
+            <h2 className="text-2xl font-black text-slate-900">
+              {t.welcomeTitle(user.display_name, wallet?.credits_balance ?? 15)}
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">{t.welcomeDesc}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <button
+                onClick={() => cameraInputRef.current?.click()}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+              >
+                <Smartphone className="w-4 h-4" />
+                {t.btnOpenCam}
+              </button>
+              <button
+                onClick={() => setShowIntegrations(true)}
+                className="px-4 py-2.5 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs hover:bg-indigo-100 flex items-center gap-1.5"
+              >
+                <Plug className="w-4 h-4" />
+                {t.btnApis}
+              </button>
+            </div>
+          </section>
+        )}
+      </main>
+
+      {/* Sticky Mobile Bottom Camera Bar (Smartphones only) */}
+      <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+        <button
+          onClick={() => cameraInputRef.current?.click()}
+          disabled={scanning}
+          className="flex-1 py-2.5 rounded-xl bg-gradient-to-l from-indigo-600 to-fuchsia-600 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm"
+        >
+          <Camera className="w-4 h-4" />
+          {t.btnCamera}
+        </button>
+        {wallet && (
+          <button
+            onClick={() => {
+              setBillingShortfall(null);
+              setShowBilling(true);
+            }}
+            className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 font-black text-xs flex items-center gap-1"
+          >
+            <Coins className="w-4 h-4 text-amber-600" />
+            {wallet.credits_balance}
+          </button>
+        )}
+      </div>
+
+      {/* Modals */}
+      {editingProduct && (
+        <ProductModal
+          product={editingProduct}
+          onClose={() => setEditingProduct(null)}
+          onUpdated={replaceProductInState}
+          onOpenSharePage={openSharePage}
+        />
+      )}
+
+      {showSettings && settings && (
+        <SettingsModal
+          settings={settings}
+          onClose={() => setShowSettings(false)}
+          onSaved={setSettings}
+        />
+      )}
+
+      {showIntegrations && integrations && (
+        <IntegrationsModal
+          integrations={integrations}
+          onClose={() => setShowIntegrations(false)}
+          onUpdated={(updated) => {
+            setIntegrations(updated);
+            api.getSettings().then(setSettings).catch(() => {});
+          }}
+        />
+      )}
+
+      {showLaunchGuide && (
+        <StoreLaunchGuideModal
+          onClose={() => setShowLaunchGuide(false)}
+          onOpenMyStore={() => setView("my_store")}
+          onOpenApis={() => setShowIntegrations(true)}
+        />
+      )}
+
+      {showBilling && wallet && (
+        <BillingModal
+          wallet={wallet}
+          shortfallNotice={billingShortfall}
+          onClose={() => {
+            setShowBilling(false);
+            setBillingShortfall(null);
+          }}
+          onWalletUpdated={setWallet}
+        />
+      )}
+    </div>
+  );
+}

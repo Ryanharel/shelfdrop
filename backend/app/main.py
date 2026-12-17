@@ -1,0 +1,1377 @@
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import List, Optional
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .auth import (
+    SESSION_COOKIE_NAME,
+    create_and_send_otp,
+    extract_session_token,
+    get_google_client_id,
+    get_optional_user,
+    is_smtp_configured,
+    require_user,
+    revoke_session,
+    verify_google_id_token_and_login,
+    verify_otp_and_create_session,
+)
+from .billing import (
+    PLANS_BY_ID,
+    PRICING_PLANS,
+    add_credits,
+    consume_credits,
+    get_checkout_url_for_plan,
+    get_user_wallet,
+    verify_lemonsqueezy_signature,
+)
+from .catalog import build_unified_master_catalog
+from .cloud_storage import (
+    PRIVATE_BUCKET,
+    PUBLIC_BUCKET,
+    delete_storage_objects,
+    download_private_shelf_bytes,
+    extract_filename_from_media_url,
+    upload_private_shelf_bytes,
+)
+from .config import (
+    BASE_DIR,
+    CROPS_DIR,
+    EXCHANGE_RATES_FROM_THB,
+    SAMPLES_DIR,
+    UPLOADS_DIR,
+    is_supabase_enabled,
+)
+from .detector import has_local_yolo_detector
+from .db import (
+    create_store_order,
+    delete_user_scan,
+    find_public_product,
+    find_user_product,
+    get_or_create_store_profile,
+    get_public_scan,
+    get_store_profile_by_slug,
+    get_user_by_email,
+    get_user_scan,
+    init_db,
+    list_seller_orders,
+    list_user_scans,
+    load_user_integrations,
+    load_user_settings,
+    save_user_config,
+    save_user_scan,
+    update_seller_order_status,
+    update_store_profile,
+)
+from .enricher import enrich_product_from_web, generate_social_caption
+from .exporter import (
+    export_amazon_csv,
+    export_ebay_csv,
+    export_excel_csv,
+    export_shopee_lazada_csv,
+    export_shopify_csv,
+    export_woocommerce_csv,
+)
+from .models import ProductUpdateRequest, ScanPricingUpdateRequest, ScanRecord, UserIntegrations
+from .oauth_shopify import (
+    build_shopify_authorize_url,
+    exchange_shopify_callback,
+    get_shopify_oauth_config,
+)
+from .pipeline import compute_sell_price, run_shelf_scan_pipeline
+from .publishers import publish_scan_to_platform, test_platform_connection
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+
+# Ensure SQLite tables exist on startup
+init_db()
+
+app = FastAPI(title="ShelfDrop AI — Multi-Tenant Shelf-to-Store Engine", version="2.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Strict private media serving:
+# - Original shelf uploads (/api/media/uploads/*) are STRICTLY owner-only (authenticated user_id check!)
+# - Annotated shelf overlays (/api/media/crops/*_annotated.jpg) are strictly owner-only
+if SAMPLES_DIR.is_dir():
+    app.mount("/api/media/samples", StaticFiles(directory=str(SAMPLES_DIR)), name="samples")
+
+
+def _get_base_url(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}".rstrip("/")
+
+
+def _is_https(request: Request) -> bool:
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+    return proto == "https"
+
+
+@app.get("/api/media/uploads/{filename}")
+def api_private_upload_media(filename: str, user: dict = Depends(require_user)):
+    safe_name = Path(filename).name
+    user_scans = list_user_scans(user["id"])
+    expected_url = f"/api/media/uploads/{safe_name}"
+    if not any(s.image_url == expected_url for s in user_scans):
+        raise HTTPException(status_code=403, detail="Access denied: shelf photo belongs to another account.")
+    blob = download_private_shelf_bytes(safe_name)
+    if not blob:
+        raise HTTPException(status_code=404, detail="Original shelf photo was deleted.")
+    data, ctype = blob
+    return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/api/media/crops/{filename}")
+def api_crop_media(filename: str, request: Request):
+    safe_name = Path(filename).name
+    if safe_name.endswith("_annotated.jpg"):
+        user = get_optional_user(request)
+        if not user:
+            raise HTTPException(status_code=401, detail="Authentication required.")
+        expected = f"/api/media/crops/{safe_name}"
+        if not any(s.annotated_url == expected for s in list_user_scans(user["id"])):
+            raise HTTPException(status_code=403, detail="Access denied.")
+        blob = download_private_shelf_bytes(safe_name)
+        if not blob:
+            raise HTTPException(status_code=404, detail="Image not found")
+        data, ctype = blob
+        return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
+
+    file_path = CROPS_DIR / safe_name
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Image not found")
+    return FileResponse(file_path)
+
+
+# --- Request Bodies ---
+
+class OtpRequestBody(BaseModel):
+    email: str
+    lang: str = "en"
+
+
+class OtpVerifyBody(BaseModel):
+    email: str
+    code: str
+    lang: str = "en"
+
+
+class GoogleAuthBody(BaseModel):
+    credential: str
+    lang: str = "en"
+
+
+class EnrichQueryBody(BaseModel):
+    query: Optional[str] = None
+    lang: str = "en"
+
+
+class SampleScanRequest(BaseModel):
+    sample_id: str
+    auto_enrich: bool = True
+    lang: str = "en"
+
+
+class PublishRequestBody(BaseModel):
+    product_ids: Optional[List[str]] = None
+
+
+class CheckoutRequestBody(BaseModel):
+    plan_id: str
+
+
+class ShopifyOAuthStartBody(BaseModel):
+    shop_domain: str
+
+
+class StoreProfileUpdateBody(BaseModel):
+    store_slug: Optional[str] = None
+    store_name: Optional[str] = None
+    tagline: Optional[str] = None
+    whatsapp_number: Optional[str] = None
+    line_id: Optional[str] = None
+    promptpay_id: Optional[str] = None
+    stripe_payment_link: Optional[str] = None
+    currency: Optional[str] = None
+
+
+class OrderItemInput(BaseModel):
+    product_id: str
+    title: str
+    sku: str = ""
+    quantity: int = 1
+    unit_price: float = 0.0
+    image_url: str = ""
+
+
+class PublicOrderCreateBody(BaseModel):
+    buyer_name: str
+    buyer_contact: str
+    buyer_address: str = ""
+    payment_method: str = "whatsapp_line"
+    note: str = ""
+    items: List[OrderItemInput]
+
+
+class OrderStatusUpdateBody(BaseModel):
+    status: str
+
+
+class SettingsUpdateRequest(BaseModel):
+    gemini_api_key: Optional[str] = None
+    gemini_model: Optional[str] = None
+    default_shelf_currency: Optional[str] = None
+    default_sell_currency: Optional[str] = None
+    default_exchange_rate: Optional[float] = None
+    default_markup_percent: Optional[float] = None
+    default_rounding_mode: Optional[str] = None
+    detection_confidence: Optional[float] = None
+    deduplicate_facings: Optional[bool] = None
+    auto_enrich_limit: Optional[int] = None
+    auto_select_web_image: Optional[bool] = None
+    auto_delete_source_photo: Optional[bool] = None
+    store_name: Optional[str] = None
+
+
+class IntegrationsUpdateRequest(BaseModel):
+    gemini_api_key: Optional[str] = None
+    gemini_model: Optional[str] = None
+    openai_api_key: Optional[str] = None
+    openai_model: Optional[str] = None
+
+    serpapi_api_key: Optional[str] = None
+    google_cse_api_key: Optional[str] = None
+    google_cse_cx: Optional[str] = None
+    auto_select_web_image: Optional[bool] = None
+
+    shopify_shop_domain: Optional[str] = None
+    shopify_access_token: Optional[str] = None
+    shopify_api_version: Optional[str] = None
+    shopify_auto_publish: Optional[bool] = None
+
+    woo_store_url: Optional[str] = None
+    woo_consumer_key: Optional[str] = None
+    woo_consumer_secret: Optional[str] = None
+    woo_auto_publish: Optional[bool] = None
+
+    webhook_url: Optional[str] = None
+    webhook_api_key: Optional[str] = None
+    webhook_platform_label: Optional[str] = None
+    webhook_auto_publish: Optional[bool] = None
+
+
+def _mask_secret(val: str) -> str:
+    if not val:
+        return ""
+    if len(val) <= 8:
+        return "••••••"
+    return f"{val[:4]}••••{val[-4:]}"
+
+
+def _serialize_integrations(integ: UserIntegrations) -> dict:
+    return {
+        # Vision AI
+        "has_gemini_key": bool(integ.gemini_api_key),
+        "gemini_api_key_masked": _mask_secret(integ.gemini_api_key),
+        "gemini_model": integ.gemini_model,
+        "has_openai_key": bool(integ.openai_api_key),
+        "openai_api_key_masked": _mask_secret(integ.openai_api_key),
+        "openai_model": integ.openai_model,
+        # Web Search / Catalog
+        "has_serpapi_key": bool(integ.serpapi_api_key),
+        "serpapi_api_key_masked": _mask_secret(integ.serpapi_api_key),
+        "has_google_cse_key": bool(integ.google_cse_api_key),
+        "google_cse_api_key_masked": _mask_secret(integ.google_cse_api_key),
+        "google_cse_cx": integ.google_cse_cx,
+        "auto_select_web_image": integ.auto_select_web_image,
+        # Shopify
+        "shopify_shop_domain": integ.shopify_shop_domain,
+        "has_shopify_token": bool(integ.shopify_access_token),
+        "shopify_access_token_masked": _mask_secret(integ.shopify_access_token),
+        "shopify_api_version": integ.shopify_api_version,
+        "shopify_auto_publish": integ.shopify_auto_publish,
+        "shopify_ready": bool(integ.shopify_shop_domain and integ.shopify_access_token),
+        # WooCommerce
+        "woo_store_url": integ.woo_store_url,
+        "has_woo_key": bool(integ.woo_consumer_key),
+        "woo_consumer_key_masked": _mask_secret(integ.woo_consumer_key),
+        "has_woo_secret": bool(integ.woo_consumer_secret),
+        "woo_consumer_secret_masked": _mask_secret(integ.woo_consumer_secret),
+        "woo_auto_publish": integ.woo_auto_publish,
+        "woo_ready": bool(integ.woo_store_url and integ.woo_consumer_key and integ.woo_consumer_secret),
+        # Webhook / TikTok Shop
+        "webhook_url": integ.webhook_url,
+        "has_webhook_key": bool(integ.webhook_api_key),
+        "webhook_api_key_masked": _mask_secret(integ.webhook_api_key),
+        "webhook_platform_label": integ.webhook_platform_label,
+        "webhook_auto_publish": integ.webhook_auto_publish,
+        "webhook_ready": bool(integ.webhook_url),
+    }
+
+
+def _apply_secret_field(updates: dict, field_name: str) -> None:
+    if field_name not in updates:
+        return
+    val = (updates[field_name] or "").strip()
+    if val == "__CLEAR__":
+        updates[field_name] = ""
+    elif val == "":
+        updates.pop(field_name)
+    else:
+        updates[field_name] = val
+
+
+# --- Health & Auth (Gmail-only OTP) ---
+
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "version": "3.2.0",
+        "multi_tenant": True,
+        "database": "supabase" if is_supabase_enabled() else "sqlite_local",
+        "storage": "supabase_storage" if is_supabase_enabled() else "local_disk",
+        "vision_engine": (
+            "gemini_native"
+            if (os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or not has_local_yolo_detector())
+            else "yolo_world_hybrid"
+        ),
+        "auth_provider": "gmail_otp_only",
+        "smtp_user": os.getenv("SMTP_USER", "shelfdropai@gmail.com").strip(),
+        "smtp_configured": is_smtp_configured(),
+    }
+
+
+# --- Billing, Credits & Pay-Per-Upload ---
+
+@app.get("/api/billing/plans")
+def api_public_plans():
+    return {"plans": PRICING_PLANS, "starter_free_credits": 15}
+
+
+@app.get("/api/billing/status")
+def api_billing_status(user: dict = Depends(require_user)):
+    return get_user_wallet(user["id"])
+
+
+@app.post("/api/billing/checkout")
+def api_billing_checkout(body: CheckoutRequestBody, user: dict = Depends(require_user)):
+    plan = PLANS_BY_ID.get(body.plan_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="חבילת קרדיטים לא נמצאה.")
+
+    live_url = get_checkout_url_for_plan(plan["id"], user["email"])
+    if live_url:
+        return {
+            "mode": "live_redirect",
+            "checkout_url": live_url,
+            "plan": plan,
+        }
+
+    # Sandbox / local test instant top-up when live payment links are not yet configured in .env
+    new_plan = "pro" if plan["billing_type"] == "monthly" else "credits"
+    new_balance = add_credits(
+        user_id=user["id"],
+        amount=int(plan["credits"]),
+        reason=f"רכישת {plan['name']} (+{plan['credits']} קרדיטים — מצב דמו)",
+        ref_id=plan["id"],
+        new_plan=new_plan,
+    )
+    return {
+        "mode": "sandbox_instant",
+        "credits_added": int(plan["credits"]),
+        "credits_balance": new_balance,
+        "plan": plan,
+        "message": f"נוספו {plan['credits']} קרדיטים לחשבונך בהצלחה (מצב דמו לפני חיבור סליקה חיה)!",
+    }
+
+
+@app.post("/api/billing/webhook/lemonsqueezy")
+async def api_lemonsqueezy_webhook(request: Request):
+    raw_body = await request.body()
+    sig = request.headers.get("X-Signature", "")
+    if not verify_lemonsqueezy_signature(raw_body, sig):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+    payload = json.loads(raw_body.decode("utf-8"))
+    event_name = payload.get("meta", {}).get("event_name", "")
+    if event_name not in ("order_created", "subscription_payment_success"):
+        return {"ignored": True, "event": event_name}
+
+    attrs = payload.get("data", {}).get("attributes", {})
+    email = (attrs.get("user_email") or "").strip().lower()
+    custom_plan_id = (payload.get("meta", {}).get("custom_data", {}) or {}).get("plan_id", "credits_100")
+    plan = PLANS_BY_ID.get(custom_plan_id, PLANS_BY_ID["credits_100"])
+
+    user = get_user_by_email(email)
+    if not user:
+        return {"ok": False, "reason": "user_not_found", "email": email}
+
+    new_bal = add_credits(
+        user_id=user["id"],
+        amount=int(plan["credits"]),
+        reason=f"תשלום Lemon Squeezy — {plan['name']}",
+        ref_id=str(payload.get("data", {}).get("id", "")),
+        new_plan="pro" if plan["billing_type"] == "monthly" else "credits",
+    )
+    return {"ok": True, "email": email, "credits_balance": new_bal}
+
+
+@app.get("/api/auth/config")
+def api_auth_config():
+    cid = get_google_client_id()
+    return {
+        "google_client_id": cid,
+        "google_oauth_enabled": bool(cid),
+        "smtp_configured": is_smtp_configured(),
+    }
+
+
+@app.post("/api/auth/request-code")
+def api_request_code(body: OtpRequestBody):
+    return create_and_send_otp(body.email, lang=body.lang)
+
+
+@app.post("/api/auth/verify-code")
+def api_verify_code(body: OtpVerifyBody, request: Request):
+    user, token = verify_otp_and_create_session(body.email, body.code, lang=body.lang)
+    resp = JSONResponse({"authenticated": True, "user": user, "token": token})
+    resp.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=_is_https(request),
+        samesite="lax",
+        max_age=14 * 24 * 3600,
+    )
+    return resp
+
+
+@app.post("/api/auth/google")
+def api_google_login(body: GoogleAuthBody, request: Request):
+    user, token = verify_google_id_token_and_login(body.credential, lang=body.lang)
+    resp = JSONResponse({"authenticated": True, "user": user, "token": token})
+    resp.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=_is_https(request),
+        samesite="lax",
+        max_age=14 * 24 * 3600,
+    )
+    return resp
+
+
+@app.get("/api/auth/me")
+def api_me(request: Request):
+    user = get_optional_user(request)
+    return {
+        "authenticated": bool(user),
+        "user": user,
+        "smtp_configured": is_smtp_configured(),
+    }
+
+
+@app.post("/api/auth/logout")
+def api_logout(request: Request):
+    token = extract_session_token(request)
+    if token:
+        revoke_session(token)
+    resp = JSONResponse({"logged_out": True})
+    resp.delete_cookie(SESSION_COOKIE_NAME)
+    return resp
+
+
+# --- Built-in Sample Shelf Photos ---
+
+@app.get("/api/samples")
+def list_samples():
+    samples = []
+    meta = {
+        "mens_grooming_shelf.jpg": {
+            "title": "מדף טיפוח לגבר (7-Eleven)",
+            "subtitle": "Nivea Men, Axe, Rexona, Gatsby, Taft, Garnier Men",
+        },
+        "skincare_cosmetics_shelf.jpg": {
+            "title": "מדף קוסמטיקה וטיפוח פנים",
+            "subtitle": "Maybelline, Srichand, Mediheal, Rojukiss, Protex",
+        },
+    }
+    for p in sorted(SAMPLES_DIR.glob("*.jpg")):
+        info = meta.get(p.name, {"title": p.stem, "subtitle": "תמונת מדף לדוגמה"})
+        samples.append(
+            {
+                "id": p.name,
+                "title": info["title"],
+                "subtitle": info["subtitle"],
+                "image_url": f"/api/media/samples/{p.name}",
+            }
+        )
+    return {"samples": samples}
+
+
+# --- Per-User Settings & Integrations ---
+
+@app.get("/api/settings")
+def api_get_settings(user: dict = Depends(require_user)):
+    s = load_user_settings(user["id"])
+    data = s.model_dump()
+    key = data.get("gemini_api_key") or ""
+    data["has_gemini_key"] = bool(key)
+    data["gemini_api_key_masked"] = _mask_secret(key)
+    data["gemini_api_key"] = ""
+    data["exchange_presets"] = EXCHANGE_RATES_FROM_THB
+    return data
+
+
+@app.put("/api/settings")
+def api_update_settings(body: SettingsUpdateRequest, user: dict = Depends(require_user)):
+    current = load_user_settings(user["id"])
+    updates = body.model_dump(exclude_unset=True)
+    _apply_secret_field(updates, "gemini_api_key")
+    merged = current.model_copy(update=updates)
+    save_user_config(user["id"], settings=merged)
+    return api_get_settings(user=user)
+
+
+@app.get("/api/integrations")
+def api_get_integrations(user: dict = Depends(require_user)):
+    integ = load_user_integrations(user["id"])
+    return _serialize_integrations(integ)
+
+
+@app.put("/api/integrations")
+def api_update_integrations(body: IntegrationsUpdateRequest, user: dict = Depends(require_user)):
+    current = load_user_integrations(user["id"])
+    updates = body.model_dump(exclude_unset=True)
+    for secret_key in (
+        "gemini_api_key",
+        "openai_api_key",
+        "serpapi_api_key",
+        "google_cse_api_key",
+        "shopify_access_token",
+        "woo_consumer_key",
+        "woo_consumer_secret",
+        "webhook_api_key",
+    ):
+        _apply_secret_field(updates, secret_key)
+
+    merged = current.model_copy(update=updates)
+    settings = load_user_settings(user["id"])
+    if "auto_select_web_image" in updates:
+        settings.auto_select_web_image = bool(updates["auto_select_web_image"])
+    save_user_config(user["id"], settings=settings, integrations=merged)
+    return _serialize_integrations(merged)
+
+
+@app.post("/api/integrations/test/{platform}")
+def api_test_integration(platform: str, user: dict = Depends(require_user)):
+    integ = load_user_integrations(user["id"])
+    return test_platform_connection(platform, integ)
+
+
+# --- User-Isolated Scans ---
+
+@app.get("/api/scans")
+def api_list_scans(user: dict = Depends(require_user)):
+    scans = list_user_scans(user["id"])
+    return {
+        "scans": [
+            {
+                "id": s.id,
+                "filename": s.filename,
+                "image_url": s.image_url,
+                "annotated_url": s.annotated_url,
+                "created_at": s.created_at,
+                "detection_engine": s.detection_engine,
+                "raw_detection_count": s.raw_detection_count,
+                "product_count": len(s.products),
+                "store_name": s.store_name,
+            }
+            for s in scans
+        ]
+    }
+
+
+@app.get("/api/scans/{scan_id}", response_model=ScanRecord)
+def api_get_scan(scan_id: str, user: dict = Depends(require_user)):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    return scan
+
+
+def _unlink_scan_source_files(scan: ScanRecord) -> int:
+    """Deletes original uploaded shelf photo & annotated overlay from disk and Supabase private storage."""
+    removed = 0
+    private_keys: List[str] = []
+    if scan.image_url.startswith("/api/media/uploads/"):
+        name = Path(scan.image_url).name
+        private_keys.append(name)
+        p = UPLOADS_DIR / name
+        if p.is_file():
+            p.unlink(missing_ok=True)
+            removed += 1
+    if scan.annotated_url.startswith("/api/media/crops/"):
+        name = Path(scan.annotated_url).name
+        private_keys.append(name)
+        p = CROPS_DIR / name
+        if p.is_file():
+            p.unlink(missing_ok=True)
+            removed += 1
+    if private_keys:
+        removed += delete_storage_objects(PRIVATE_BUCKET, private_keys)
+    return removed
+
+
+def _unlink_all_scan_files(scan: ScanRecord) -> int:
+    """Permanently deletes ALL files associated with a scan (source shelf + annotated + all product crops)."""
+    removed = _unlink_scan_source_files(scan)
+    public_keys: List[str] = []
+    for prod in scan.products:
+        for url in (prod.crop_url, prod.studio_crop_url):
+            name = extract_filename_from_media_url(url)
+            if name:
+                public_keys.append(name)
+                p = CROPS_DIR / name
+                if p.is_file():
+                    p.unlink(missing_ok=True)
+                    removed += 1
+    if public_keys:
+        removed += delete_storage_objects(PUBLIC_BUCKET, public_keys)
+    return removed
+
+
+@app.delete("/api/scans/{scan_id}/source-image", response_model=ScanRecord)
+def api_delete_scan_source_image(scan_id: str, user: dict = Depends(require_user)):
+    """
+    Deletes the original full shelf photo from disk for privacy/storage cleanup
+    while keeping ALL extracted products, studio crops, web images, and profiles intact!
+    """
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    _unlink_scan_source_files(scan)
+    scan.image_url = ""
+    scan.annotated_url = ""
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+@app.delete("/api/scans/{scan_id}")
+def api_delete_scan(scan_id: str, user: dict = Depends(require_user)):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    files_removed = _unlink_all_scan_files(scan)
+    delete_user_scan(user["id"], scan_id)
+    return {"deleted": True, "id": scan_id, "files_removed": files_removed}
+
+
+@app.post("/api/scans/upload", response_model=ScanRecord)
+async def api_upload_and_scan(
+    request: Request,
+    file: UploadFile = File(...),
+    auto_enrich: bool = Form(True),
+    lang: str = Form("en"),
+    user: dict = Depends(require_user),
+):
+    ext = Path(file.filename or "shelf.jpg").suffix.lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        ext = ".jpg"
+    saved_name = f"{user['id']}_{uuid.uuid4().hex[:10]}{ext}"
+    raw_bytes = await file.read()
+    dest = UPLOADS_DIR / saved_name
+    dest.write_bytes(raw_bytes)
+    image_url = upload_private_shelf_bytes(saved_name, raw_bytes)
+
+    settings = load_user_settings(user["id"])
+    integ = load_user_integrations(user["id"])
+    base_url = _get_base_url(request)
+
+    scan = run_shelf_scan_pipeline(
+        user_id=user["id"],
+        image_path=dest,
+        original_filename=file.filename or saved_name,
+        image_url=image_url,
+        settings=settings,
+        integrations=integ,
+        auto_enrich=auto_enrich,
+        base_url=base_url,
+        lang=lang,
+    )
+    if settings.auto_delete_source_photo:
+        _unlink_scan_source_files(scan)
+        scan.image_url = ""
+        scan.annotated_url = ""
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+@app.post("/api/scans/sample", response_model=ScanRecord)
+def api_scan_sample(
+    body: SampleScanRequest,
+    request: Request,
+    user: dict = Depends(require_user),
+):
+    sample_path = SAMPLES_DIR / Path(body.sample_id).name
+    if not sample_path.exists():
+        raise HTTPException(status_code=404, detail="Sample image not found")
+
+    saved_name = f"{user['id']}_sample_{uuid.uuid4().hex[:8]}_{sample_path.name}"
+    raw_bytes = sample_path.read_bytes()
+    dest = UPLOADS_DIR / saved_name
+    dest.write_bytes(raw_bytes)
+    image_url = upload_private_shelf_bytes(saved_name, raw_bytes)
+
+    settings = load_user_settings(user["id"])
+    integ = load_user_integrations(user["id"])
+    base_url = _get_base_url(request)
+
+    scan = run_shelf_scan_pipeline(
+        user_id=user["id"],
+        image_path=dest,
+        original_filename=sample_path.name,
+        image_url=image_url,
+        settings=settings,
+        integrations=integ,
+        auto_enrich=body.auto_enrich,
+        base_url=base_url,
+        lang=body.lang,
+    )
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+@app.patch("/api/scans/{scan_id}/pricing", response_model=ScanRecord)
+def api_update_scan_pricing(
+    scan_id: str,
+    body: ScanPricingUpdateRequest,
+    user: dict = Depends(require_user),
+):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    if body.shelf_currency is not None:
+        scan.shelf_currency = body.shelf_currency
+    if body.sell_currency is not None:
+        scan.sell_currency = body.sell_currency
+    if body.exchange_rate is not None:
+        scan.exchange_rate = body.exchange_rate
+    if body.markup_percent is not None:
+        # Clamp between -90% (huge discount) and +500% (markup)
+        scan.markup_percent = max(-90.0, min(500.0, float(body.markup_percent)))
+    if body.rounding_mode is not None:
+        scan.rounding_mode = body.rounding_mode
+    if body.store_name is not None:
+        scan.store_name = body.store_name
+
+    for p in scan.products:
+        p.shelf_currency = scan.shelf_currency
+        p.sell_currency = scan.sell_currency
+        if p.shelf_price is not None:
+            p.sell_price = compute_sell_price(
+                p.shelf_price,
+                scan.exchange_rate,
+                scan.markup_percent,
+                scan.rounding_mode,
+            )
+        p.social_caption = generate_social_caption(p)
+
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+@app.post("/api/scans/{scan_id}/enrich-all", response_model=ScanRecord)
+def api_enrich_all(
+    scan_id: str,
+    limit: int = Query(15, ge=1, le=50),
+    user: dict = Depends(require_user),
+):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    integ = load_user_integrations(user["id"])
+    settings = load_user_settings(user["id"])
+    targets = [p for p in scan.products if not p.enriched][:limit]
+    if not targets:
+        targets = scan.products[:limit]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(
+            pool.map(
+                lambda prod: enrich_product_from_web(
+                    prod,
+                    integrations=integ,
+                    auto_select_web_image=settings.auto_select_web_image,
+                ),
+                targets,
+            )
+        )
+
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+def _ensure_scan_credits_unlocked(user_id: str, scan: ScanRecord, action_label: str) -> int:
+    """
+    Pay-Per-Upload billing gate:
+    Scanning and editing are FREE. Publishing via API or exporting CSV unlocks the scan
+    for 1 credit per active (published) product. Re-exporting or publishing to a second
+    platform afterwards is free (no double charging).
+    """
+    if scan.export_unlocked:
+        return get_user_wallet(user_id)["credits_balance"]
+
+    active_count = len([p for p in scan.products if p.published])
+    cost = max(1, active_count)
+    ok, balance = consume_credits(
+        user_id=user_id,
+        cost=cost,
+        reason=f"{action_label} ({active_count} מוצרים — {scan.filename})",
+        ref_id=scan.id,
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code": "INSUFFICIENT_CREDITS",
+                "required": cost,
+                "balance": balance,
+                "message": (
+                    f"נדרשים {cost} קרדיטים להעלאת/ייצוא {active_count} מוצרים פעילים "
+                    f"(יש לך כרגע {balance} קרדיטים). ניתן להסתיר מוצרים מיותרים או לרכוש חבילת קרדיטים."
+                ),
+            },
+        )
+    scan.export_unlocked = True
+    save_user_scan(user_id, scan)
+    return balance
+
+
+@app.post("/api/scans/{scan_id}/publish/{platform}")
+def api_publish_scan(
+    scan_id: str,
+    platform: str,
+    request: Request,
+    body: Optional[PublishRequestBody] = None,
+    user: dict = Depends(require_user),
+):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    # Step 1: Check balance BEFORE publishing (without deducting yet so failed API calls cost 0!)
+    active_count = len([p for p in scan.products if p.published])
+    required_cost = 0 if scan.export_unlocked else max(1, active_count)
+    wallet = get_user_wallet(user["id"])
+    if required_cost > 0 and wallet["credits_balance"] < required_cost:
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code": "INSUFFICIENT_CREDITS",
+                "required": required_cost,
+                "balance": wallet["credits_balance"],
+                "message": (
+                    f"Requires {required_cost} credits to publish {active_count} active products "
+                    f"(current balance: {wallet['credits_balance']})."
+                ),
+            },
+        )
+
+    # Step 2: Execute live publish to target platform
+    integ = load_user_integrations(user["id"])
+    base_url = _get_base_url(request)
+    res = publish_scan_to_platform(
+        platform=platform,
+        scan=scan,
+        integ=integ,
+        base_url=base_url,
+        product_ids=body.product_ids if body else None,
+    )
+
+    # Step 3: Only charge credits if at least 1 product actually published!
+    remaining = wallet["credits_balance"]
+    if required_cost > 0 and res.get("published_count", 0) > 0:
+        actual_charge = min(required_cost, int(res["published_count"]))
+        ok, remaining = consume_credits(
+            user_id=user["id"],
+            cost=actual_charge,
+            reason=f"Auto-publish to {platform} ({actual_charge} products — {scan.filename})",
+            ref_id=scan.id,
+        )
+        if ok:
+            scan.export_unlocked = True
+
+    save_user_scan(user["id"], scan)
+    return {"result": res, "scan": scan, "credits_balance": remaining}
+
+
+# --- User-Isolated Products ---
+
+@app.patch("/api/products/{product_id}")
+def api_update_product(
+    product_id: str,
+    body: ProductUpdateRequest,
+    user: dict = Depends(require_user),
+):
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+
+    updates = body.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        setattr(product, k, v)
+
+    if "shelf_price" in updates and "sell_price" not in updates:
+        product.sell_price = compute_sell_price(
+            product.shelf_price,
+            scan.exchange_rate,
+            scan.markup_percent,
+            scan.rounding_mode,
+        )
+    if "social_caption" not in updates and any(k in updates for k in ("title", "sell_price", "brand")):
+        product.social_caption = generate_social_caption(product)
+
+    save_user_scan(user["id"], scan)
+    return product
+
+
+@app.delete("/api/products/{product_id}")
+def api_delete_product(product_id: str, user: dict = Depends(require_user)):
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, _ = found
+    scan.products = [p for p in scan.products if p.id != product_id]
+    save_user_scan(user["id"], scan)
+    return {"deleted": True, "product_id": product_id}
+
+
+@app.post("/api/products/{product_id}/enrich")
+def api_enrich_single_product(
+    product_id: str,
+    body: Optional[EnrichQueryBody] = None,
+    user: dict = Depends(require_user),
+):
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+    integ = load_user_integrations(user["id"])
+    settings = load_user_settings(user["id"])
+    custom_q = body.query if body else None
+    enrich_product_from_web(
+        product,
+        custom_query=custom_q,
+        integrations=integ,
+        auto_select_web_image=settings.auto_select_web_image,
+    )
+    save_user_scan(user["id"], scan)
+    return product
+
+
+@app.get("/api/scans/{scan_id}/export/{fmt}")
+def api_export_scan(
+    scan_id: str,
+    fmt: str,
+    request: Request,
+    user: dict = Depends(require_user),
+):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    _ensure_scan_credits_unlocked(user["id"], scan, f"ייצוא קטלוג ({fmt})")
+
+    base_url = _get_base_url(request)
+    fmt_low = fmt.lower()
+    if fmt_low == "shopify":
+        csv_text = export_shopify_csv(scan, base_url)
+        filename = f"{scan.id}_shopify.csv"
+    elif fmt_low == "woocommerce":
+        csv_text = export_woocommerce_csv(scan, base_url)
+        filename = f"{scan.id}_woocommerce.csv"
+    elif fmt_low == "ebay":
+        csv_text = export_ebay_csv(scan, base_url)
+        filename = f"{scan.id}_ebay_us.csv"
+    elif fmt_low == "amazon":
+        csv_text = export_amazon_csv(scan, base_url)
+        filename = f"{scan.id}_amazon.csv"
+    elif fmt_low in ("shopee", "lazada", "shopee_lazada"):
+        csv_text = export_shopee_lazada_csv(scan, base_url)
+        filename = f"{scan.id}_shopee_lazada.csv"
+    elif fmt_low in ("excel", "csv"):
+        csv_text = export_excel_csv(scan, base_url)
+        filename = f"{scan.id}_catalog.csv"
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported export format")
+
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# --- Unified Master Catalog (All Scans Merged & Deduplicated) ---
+
+@app.get("/api/catalog", response_model=ScanRecord)
+def api_get_master_catalog(user: dict = Depends(require_user)):
+    scans = list_user_scans(user["id"])
+    profile = get_or_create_store_profile(user)
+    return build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
+
+
+@app.patch("/api/catalog/pricing", response_model=ScanRecord)
+def api_update_master_catalog_pricing(
+    body: ScanPricingUpdateRequest,
+    user: dict = Depends(require_user),
+):
+    scans = list_user_scans(user["id"])
+    for scan in scans:
+        if body.shelf_currency is not None:
+            scan.shelf_currency = body.shelf_currency
+        if body.sell_currency is not None:
+            scan.sell_currency = body.sell_currency
+        if body.exchange_rate is not None:
+            scan.exchange_rate = body.exchange_rate
+        if body.markup_percent is not None:
+            scan.markup_percent = max(-90.0, min(500.0, float(body.markup_percent)))
+        if body.rounding_mode is not None:
+            scan.rounding_mode = body.rounding_mode
+        if body.store_name is not None:
+            scan.store_name = body.store_name
+
+        for p in scan.products:
+            p.shelf_currency = scan.shelf_currency
+            p.sell_currency = scan.sell_currency
+            if p.shelf_price is not None:
+                p.sell_price = compute_sell_price(
+                    p.shelf_price,
+                    scan.exchange_rate,
+                    scan.markup_percent,
+                    scan.rounding_mode,
+                )
+            p.social_caption = generate_social_caption(p)
+        save_user_scan(user["id"], scan)
+
+    profile = get_or_create_store_profile(user)
+    return build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
+
+
+@app.get("/api/catalog/export/{fmt}")
+def api_export_master_catalog(
+    fmt: str,
+    request: Request,
+    user: dict = Depends(require_user),
+):
+    scans = list_user_scans(user["id"])
+    if not scans:
+        raise HTTPException(status_code=404, detail="No scans available to export.")
+
+    profile = get_or_create_store_profile(user)
+    master = build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
+
+    # Charge credits only for scans not yet unlocked
+    locked_scans = [s for s in scans if not s.export_unlocked]
+    if locked_scans:
+        locked_active = sum(len([p for p in s.products if p.published]) for s in locked_scans)
+        cost = max(1, locked_active)
+        ok, balance = consume_credits(
+            user_id=user["id"],
+            cost=cost,
+            reason=f"Master Catalog export ({fmt}, {len(locked_scans)} scans, {locked_active} products)",
+            ref_id=master.id,
+        )
+        if not ok:
+            raise HTTPException(
+                status_code=402,
+                detail={
+                    "code": "INSUFFICIENT_CREDITS",
+                    "required": cost,
+                    "balance": balance,
+                    "message": f"Requires {cost} credits to export {locked_active} unlocked products (balance: {balance}).",
+                },
+            )
+        for s in locked_scans:
+            s.export_unlocked = True
+            save_user_scan(user["id"], s)
+
+    base_url = _get_base_url(request)
+    fmt_low = fmt.lower()
+    if fmt_low == "shopify":
+        csv_text = export_shopify_csv(master, base_url)
+        filename = "shelfdrop_master_shopify.csv"
+    elif fmt_low == "woocommerce":
+        csv_text = export_woocommerce_csv(master, base_url)
+        filename = "shelfdrop_master_woocommerce.csv"
+    elif fmt_low == "ebay":
+        csv_text = export_ebay_csv(master, base_url)
+        filename = "shelfdrop_master_ebay_us.csv"
+    elif fmt_low == "amazon":
+        csv_text = export_amazon_csv(master, base_url)
+        filename = "shelfdrop_master_amazon.csv"
+    elif fmt_low in ("shopee", "lazada", "shopee_lazada"):
+        csv_text = export_shopee_lazada_csv(master, base_url)
+        filename = "shelfdrop_master_shopee_lazada.csv"
+    elif fmt_low in ("excel", "csv"):
+        csv_text = export_excel_csv(master, base_url)
+        filename = "shelfdrop_master_catalog.csv"
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported export format")
+
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/catalog/publish/{platform}")
+def api_publish_master_catalog(
+    platform: str,
+    request: Request,
+    user: dict = Depends(require_user),
+):
+    scans = list_user_scans(user["id"])
+    if not scans:
+        raise HTTPException(status_code=404, detail="No scans available to publish.")
+
+    profile = get_or_create_store_profile(user)
+    master = build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
+
+    locked_scans = [s for s in scans if not s.export_unlocked]
+    required_cost = (
+        max(1, sum(len([p for p in s.products if p.published]) for s in locked_scans))
+        if locked_scans
+        else 0
+    )
+    wallet = get_user_wallet(user["id"])
+    if required_cost > 0 and wallet["credits_balance"] < required_cost:
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code": "INSUFFICIENT_CREDITS",
+                "required": required_cost,
+                "balance": wallet["credits_balance"],
+                "message": f"Requires {required_cost} credits to publish Master Catalog (balance: {wallet['credits_balance']}).",
+            },
+        )
+
+    integ = load_user_integrations(user["id"])
+    base_url = _get_base_url(request)
+    res = publish_scan_to_platform(platform, master, integ, base_url)
+
+    remaining = wallet["credits_balance"]
+    if required_cost > 0 and res.get("published_count", 0) > 0:
+        actual_charge = min(required_cost, int(res["published_count"]))
+        ok, remaining = consume_credits(
+            user_id=user["id"],
+            cost=actual_charge,
+            reason=f"Master Catalog publish to {platform} ({actual_charge} products)",
+            ref_id=master.id,
+        )
+        if ok:
+            for s in locked_scans:
+                s.export_unlocked = True
+                save_user_scan(user["id"], s)
+
+    return {"result": res, "catalog": master, "credits_balance": remaining}
+
+
+# --- 1-Click Shopify OAuth 2.0 Connect ---
+
+@app.get("/api/oauth/shopify/config")
+def api_shopify_oauth_config():
+    cid, secret = get_shopify_oauth_config()
+    return {"enabled": bool(cid and secret)}
+
+
+@app.post("/api/oauth/shopify/start")
+def api_shopify_oauth_start(
+    body: ShopifyOAuthStartBody,
+    request: Request,
+    user: dict = Depends(require_user),
+):
+    base_url = _get_base_url(request)
+    redirect_uri = f"{base_url}/api/oauth/shopify/callback"
+    return build_shopify_authorize_url(user["id"], body.shop_domain, redirect_uri)
+
+
+@app.get("/api/oauth/shopify/callback")
+def api_shopify_oauth_callback(request: Request):
+    params = dict(request.query_params)
+    user_id, shop_domain, access_token = exchange_shopify_callback(params)
+    integ = load_user_integrations(user_id)
+    updated = integ.model_copy(
+        update={
+            "shopify_shop_domain": shop_domain,
+            "shopify_access_token": access_token,
+        }
+    )
+    save_user_config(user_id, integrations=updated)
+    return RedirectResponse(url="/?shopify_connected=1")
+
+
+# --- Instant Unified Storefront (/s/{slug}) & Seller Orders ---
+
+@app.get("/api/my-store")
+def api_get_my_store(user: dict = Depends(require_user)):
+    profile = get_or_create_store_profile(user)
+    orders = list_seller_orders(user["id"])
+    scans = list_user_scans(user["id"])
+    master = build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
+    return {
+        "profile": profile,
+        "published_product_count": len([p for p in master.products if p.published]),
+        "orders_count": len(orders),
+        "new_orders_count": len([o for o in orders if o["status"] == "new"]),
+    }
+
+
+@app.put("/api/my-store")
+def api_update_my_store(body: StoreProfileUpdateBody, user: dict = Depends(require_user)):
+    try:
+        updated = update_store_profile(user, body.model_dump(exclude_unset=True))
+        return {"profile": updated}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.get("/api/orders")
+def api_list_orders(user: dict = Depends(require_user)):
+    return {"orders": list_seller_orders(user["id"])}
+
+
+@app.patch("/api/orders/{order_id}")
+def api_update_order_status(
+    order_id: str,
+    body: OrderStatusUpdateBody,
+    user: dict = Depends(require_user),
+):
+    try:
+        updated = update_seller_order_status(user["id"], order_id, body.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return {"order": updated}
+
+
+@app.get("/api/public/s/{store_slug}")
+def api_public_unified_store(store_slug: str):
+    profile = get_store_profile_by_slug(store_slug)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Store not found")
+    scans = list_user_scans(profile["user_id"])
+    master = build_unified_master_catalog(profile["user_id"], scans, store_name=profile["store_name"])
+    published = [p for p in master.products if p.published]
+    return {
+        "profile": {
+            "store_slug": profile["store_slug"],
+            "store_name": profile["store_name"],
+            "tagline": profile["tagline"],
+            "whatsapp_number": profile["whatsapp_number"],
+            "line_id": profile["line_id"],
+            "promptpay_id": profile["promptpay_id"],
+            "stripe_payment_link": profile["stripe_payment_link"],
+            "currency": profile["currency"] or master.sell_currency,
+        },
+        "products": published,
+        "product_count": len(published),
+    }
+
+
+@app.post("/api/public/s/{store_slug}/orders")
+def api_public_create_order(store_slug: str, body: PublicOrderCreateBody):
+    profile = get_store_profile_by_slug(store_slug)
+    if not profile:
+        raise HTTPException(status_code=404, detail="Store not found")
+    if not body.items:
+        raise HTTPException(status_code=400, detail="Order cart cannot be empty.")
+    if not body.buyer_name.strip() or not body.buyer_contact.strip():
+        raise HTTPException(status_code=400, detail="Please enter your name and contact details.")
+
+    scans = list_user_scans(profile["user_id"])
+    effective_currency = scans[0].sell_currency if scans else (profile["currency"] or "USD")
+    total = sum(max(1, it.quantity) * max(0.0, it.unit_price) for it in body.items)
+    order = create_store_order(
+        seller_user_id=profile["user_id"],
+        store_slug=profile["store_slug"],
+        buyer_name=body.buyer_name,
+        buyer_contact=body.buyer_contact,
+        buyer_address=body.buyer_address,
+        payment_method=body.payment_method,
+        items=[it.model_dump() for it in body.items],
+        total_amount=total,
+        currency=effective_currency,
+        note=body.note,
+    )
+    return {
+        "ok": True,
+        "order": order,
+        "stripe_payment_link": profile["stripe_payment_link"],
+        "promptpay_id": profile["promptpay_id"],
+    }
+
+
+# --- Public Read-Only Shareable Storefront & Product Pages ---
+
+@app.get("/api/public/store/{scan_id}")
+def api_public_store(scan_id: str):
+    scan = get_public_scan(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Store not found")
+    # Return only published products for public shoppers
+    pub_scan = scan.model_copy(update={"products": [p for p in scan.products if p.published]})
+    return pub_scan
+
+
+@app.get("/api/public/product/{product_id}")
+def api_public_product(product_id: str):
+    found = find_public_product(product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+    pub_scan = scan.model_copy(update={"products": [p for p in scan.products if p.published]})
+    return {"product": product, "scan": pub_scan}
+
+
+# Serve built frontend bundle
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+if FRONTEND_DIST.exists():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found")
+        candidate = FRONTEND_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_DIST / "index.html")

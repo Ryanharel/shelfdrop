@@ -1,0 +1,18 @@
+{
+  "name": "ShelfDrop AI — Snap a Shelf, Sell Online",
+  "short_name": "ShelfDrop AI",
+  "description": "Snap any retail shelf with your phone camera and publish every product to Shopify, TikTok Shop, Shopee, Lazada & WooCommerce in seconds.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
