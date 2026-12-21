@@ -747,26 +747,26 @@ export default function App() {
     );
   }
 
-  // Unauthenticated visitor: Marketing Landing Page -> Gmail OTP Login
+  // Unauthenticated visitor: Marketing Landing Page + compact floating Login Modal overlay
   if (!user) {
-    if (showAuthScreen) {
-      return (
-        <LoginView
-          onAuthenticated={handleAuthenticated}
-          onBackToLanding={() => {
-            setShowAuthScreen(false);
-            window.history.pushState({}, "", "/");
+    return (
+      <>
+        <LandingPage
+          onStartAuth={() => {
+            setShowAuthScreen(true);
+            window.history.pushState({}, "", "/login");
           }}
         />
-      );
-    }
-    return (
-      <LandingPage
-        onStartAuth={() => {
-          setShowAuthScreen(true);
-          window.history.pushState({}, "", "/login");
-        }}
-      />
+        {showAuthScreen && (
+          <LoginView
+            onAuthenticated={handleAuthenticated}
+            onBackToLanding={() => {
+              setShowAuthScreen(false);
+              window.history.pushState({}, "", "/");
+            }}
+          />
+        )}
+      </>
     );
   }
 

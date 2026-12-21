@@ -1,16 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Camera,
-  CheckCircle2,
-  KeyRound,
-  Loader2,
-  Mail,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { api } from "../api";
-import { LanguageSwitcher, useI18n } from "../i18n";
+import { useI18n, type Lang } from "../i18n";
 import type { UserProfile } from "../types";
 
 interface Props {
@@ -29,7 +20,13 @@ declare global {
           }) => void;
           renderButton: (
             el: HTMLElement,
-            opts: { theme?: string; size?: string; width?: number; text?: string; shape?: string }
+            opts: {
+              theme?: string;
+              size?: string;
+              width?: number;
+              text?: string;
+              shape?: string;
+            }
           ) => void;
         };
       };
@@ -39,49 +36,112 @@ declare global {
 
 const GMAIL_REGEX = /^[a-z0-9._%+-]+@(gmail\.com|googlemail\.com)$/i;
 
-const SIGNUP_COPY = {
+const MODAL_COPY: Record<
+  Lang,
+  {
+    title: string;
+    otpTitle: string;
+    googleBtn: string;
+    or: string;
+    emailPlaceholder: string;
+    continueBtn: string;
+    verifyBtn: string;
+    otpSub: string;
+    codePlaceholder: string;
+    changeEmail: string;
+    resend: string;
+    googleFallbackHint: string;
+    invalidCodeErr: string;
+    footer: string;
+    creditsNote: string;
+  }
+> = {
   en: {
-    step1: "1. Enter Gmail",
-    step2: "2. Enter 6-digit code",
-    step3: "3. Start scanning",
-    noPassNote: "No password to remember. Works for both new accounts and returning logins.",
-    invalidCodeErr: "Please enter a valid 6-digit verification code.",
-    checkSpamHint: "Didn't see the email? Check Promotions or Spam folder (sender: shelfdropai@gmail.com).",
-    freePerks: ["15 Free Credits", "Private Account", "Instant Shop Included"],
+    title: "Sign in or sign up",
+    otpTitle: "Enter verification code",
+    googleBtn: "Continue with Google",
+    or: "OR",
+    emailPlaceholder: "Gmail address (you@gmail.com)",
+    continueBtn: "Continue",
+    verifyBtn: "Continue",
+    otpSub: "We sent a 6-digit code to",
+    codePlaceholder: "6-digit code",
+    changeEmail: "Use another Gmail",
+    resend: "Resend code",
+    googleFallbackHint: "Enter your Gmail below to receive a 1-step login code instantly.",
+    invalidCodeErr: "Please enter a valid 6-digit code.",
+    footer: "By continuing, you agree to ShelfDrop AI Terms of Service and Privacy Policy.",
+    creditsNote: "15 free credits included · Gmail accounts only",
   },
   th: {
-    step1: "1. กรอก Gmail",
-    step2: "2. กรอกรหัส 6 หลัก",
-    step3: "3. เริ่มสแกนทันที",
-    noPassNote: "ไม่ต้องจำรหัสผ่าน ใช้ได้ทั้งสมัครสมาชิกใหม่และเข้าสู่ระบบเดิม",
-    invalidCodeErr: "กรุณากรอกรหัสยืนยัน 6 หลักให้ครบถ้วน",
-    checkSpamHint: "ไม่พบอีเมล? ลองตรวจดูในโฟลเดอร์โปรโมชั่นหรือสแปม (ผู้ส่ง: shelfdropai@gmail.com)",
-    freePerks: ["ฟรี 15 เครดิต", "บัญชีส่วนตัวปลอดภัย", "มีหน้าร้านพร้อมขายฟรี"],
+    title: "เข้าสู่ระบบ หรือ สมัครสมาชิก",
+    otpTitle: "กรอกรหัสยืนยัน 6 หลัก",
+    googleBtn: "ดำเนินการต่อด้วย Google",
+    or: "หรือ",
+    emailPlaceholder: "อีเมล Gmail (you@gmail.com)",
+    continueBtn: "ดำเนินการต่อ",
+    verifyBtn: "ยืนยันและเข้าใช้งาน",
+    otpSub: "ส่งรหัส 6 หลักไปที่",
+    codePlaceholder: "รหัส 6 หลัก",
+    changeEmail: "เปลี่ยนอีเมล Gmail",
+    resend: "ส่งรหัสอีกครั้ง",
+    googleFallbackHint: "กรอก Gmail ด้านล่างเพื่อรับรหัสเข้าใช้งานแบบไม่ต้องจำรหัสผ่านทันที",
+    invalidCodeErr: "กรุณากรอกรหัสยืนยัน 6 หลักให้ครบ",
+    footer: "การดำเนินการต่อถือว่าคุณยอมรับเงื่อนไขการให้บริการและนโยบายความเป็นส่วนตัวของ ShelfDrop AI",
+    creditsNote: "รับฟรี 15 เครดิตทันที · รองรับเฉพาะบัญชี Gmail",
   },
   he: {
-    step1: "1. מזינים Gmail",
-    step2: "2. מזינים קוד מהמייל",
-    step3: "3. מתחילים לסרוק",
-    noPassNote: "ללא סיסמה לזכור — מתאים גם להרשמה חדשה וגם לכניסה חוזרת תוך 15 שניות.",
-    invalidCodeErr: "נא להזין קוד אימות תקין בן 6 ספרות.",
-    checkSpamHint: "לא קיבלת מייל? בדוק בתיקיית קידומי מכירות או ספאם (מאת: shelfdropai@gmail.com).",
-    freePerks: ["15 קרדיטים חינם", "חשבון פרטי ומאובטח", "חנות מובנית כלולה"],
+    title: "כניסה או הרשמה",
+    otpTitle: "הזן קוד אימות מהמייל",
+    googleBtn: "המשך עם Google",
+    or: "או",
+    emailPlaceholder: "כתובת Gmail (you@gmail.com)",
+    continueBtn: "המשך",
+    verifyBtn: "אימות וכניסה",
+    otpSub: "שלחנו קוד בן 6 ספרות לכתובת",
+    codePlaceholder: "קוד בן 6 ספרות",
+    changeEmail: "החלף כתובת Gmail",
+    resend: "שלח קוד שוב",
+    googleFallbackHint: "הזן את כתובת ה-Gmail שלך למטה לקבלת קוד כניסה מיידי תוך שניות.",
+    invalidCodeErr: "נא להזין קוד תקין בן 6 ספרות.",
+    footer: "בהמשך הכניסה הנך מאשר את תנאי השימוש ומדיניות הפרטיות של ShelfDrop AI.",
+    creditsNote: "15 קרדיטים חינם בהצטרפות · חשבונות Gmail בלבד",
   },
-} as const;
+};
 
 export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding }) => {
   const { lang, t } = useI18n();
-  const c = SIGNUP_COPY[lang];
+  const c = MODAL_COPY[lang];
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [subtleHint, setSubtleHint] = useState<string | null>(null);
   const [devCode, setDevCode] = useState<string | null>(null);
 
   const [googleClientId, setGoogleClientId] = useState<string>("");
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Close smoothly with Escape key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && onBackToLanding) {
+        onBackToLanding();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onBackToLanding]);
+
+  // Autofocus input when step changes
+  useEffect(() => {
+    if (step === "code") {
+      setTimeout(() => codeInputRef.current?.focus(), 60);
+    }
+  }, [step]);
 
   useEffect(() => {
     api
@@ -94,9 +154,9 @@ export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding })
       .catch(() => {});
   }, []);
 
-  // Load real Google Identity Services button automatically when GOOGLE_CLIENT_ID is configured
+  // Load real Google Identity Services button when GOOGLE_CLIENT_ID is configured
   useEffect(() => {
-    if (!googleClientId || !googleBtnRef.current) return;
+    if (!googleClientId || !googleBtnRef.current || step !== "email") return;
 
     const initGsi = () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return;
@@ -117,11 +177,11 @@ export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding })
       });
       googleBtnRef.current.innerHTML = "";
       window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "outline",
+        theme: "filled_black",
         size: "large",
-        width: 360,
+        width: 356,
         text: "continue_with",
-        shape: "pill",
+        shape: "rectangular",
       });
     };
 
@@ -136,11 +196,12 @@ export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding })
     script.defer = true;
     script.onload = initGsi;
     document.head.appendChild(script);
-  }, [googleClientId, lang, onAuthenticated]);
+  }, [googleClientId, lang, onAuthenticated, step]);
 
   const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSubtleHint(null);
     const trimmed = email.trim().toLowerCase();
     if (!GMAIL_REGEX.test(trimmed)) {
       setError(t.loginGmailOnlyErr);
@@ -151,7 +212,6 @@ export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding })
     try {
       const res = await api.requestOtp(trimmed, lang);
       setEmail(res.email);
-      setInfoMessage(res.message);
       setDevCode(res.dev_code || null);
       setStep("code");
     } catch (err) {
@@ -182,225 +242,190 @@ export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding })
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/10">
-        <div className="bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-6 text-white">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center">
-                <Camera className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="text-xl font-black tracking-tight">ShelfDrop AI</h1>
-                <p className="text-[11px] text-indigo-100">{t.loginSub}</p>
-              </div>
-            </div>
-            <LanguageSwitcher dark />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[3px] animate-backdrop-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && onBackToLanding) {
+          onBackToLanding();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative w-full max-w-[420px] rounded-2xl bg-[#1b1d22] border border-[#2f333c] text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,0.65)] px-8 pt-10 pb-7 animate-modal-pop"
+      >
+        {/* Close X */}
+        {onBackToLanding && (
+          <button
+            type="button"
+            onClick={onBackToLanding}
+            aria-label="Close"
+            className="absolute top-4 end-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
+
+        {/* Heading */}
+        <h2 className="text-[26px] font-bold tracking-tight text-center text-white mb-7">
+          {step === "email" ? c.title : c.otpTitle}
+        </h2>
+
+        {error && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-200 text-xs font-medium text-center">
+            {error}
           </div>
+        )}
 
-          <div className="flex items-center gap-2 text-xs bg-white/15 rounded-xl px-3 py-2 backdrop-blur-sm">
-            <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-300" />
-            <span>{t.loginBadge}</span>
-          </div>
-
-          {/* Clear 3-Step Signup Progress */}
-          <div className="mt-3.5 grid grid-cols-3 gap-1.5 text-[10px] font-bold">
-            <div
-              className={`px-2 py-1.5 rounded-lg text-center ${
-                step === "email" ? "bg-white text-indigo-700 shadow-sm" : "bg-white/20 text-white"
-              }`}
-            >
-              {c.step1}
-            </div>
-            <div
-              className={`px-2 py-1.5 rounded-lg text-center ${
-                step === "code" ? "bg-white text-indigo-700 shadow-sm" : "bg-white/10 text-indigo-100"
-              }`}
-            >
-              {c.step2}
-            </div>
-            <div className="px-2 py-1.5 rounded-lg text-center bg-white/10 text-indigo-100">
-              {c.step3}
-            </div>
-          </div>
-        </div>
-
-        <div className="p-7 space-y-5">
-          {error && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-              {error}
-            </div>
-          )}
-
-          {step === "email" ? (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">{t.loginTitle}</h2>
-                <p className="text-xs text-slate-500 mt-1">{c.noPassNote}</p>
-              </div>
-
-              {/* Real 1-Click Google Sign-In Button (shown ONLY when GOOGLE_CLIENT_ID is active) */}
-              {googleClientId && (
-                <>
-                  <div ref={googleBtnRef} className="flex justify-center py-1" />
-                  <div className="relative flex items-center py-1">
-                    <div className="flex-grow border-t border-slate-200" />
-                    <span className="shrink-0 mx-3 text-[11px] font-semibold text-slate-400">
-                      {t.orWithEmailCode}
-                    </span>
-                    <div className="flex-grow border-t border-slate-200" />
-                  </div>
-                </>
-              )}
-
-              <form onSubmit={handleRequestCode} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {t.loginEmailLabel}
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="yourname@gmail.com"
-                      className="w-full ps-10 pe-3.5 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      dir="ltr"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60 transition"
-                >
-                  {loading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-                  )}
-                  {t.loginSendBtn}
-                </button>
-              </form>
-            </div>
-          ) : (
-            <form onSubmit={handleVerifyCode} className="space-y-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">{t.loginOtpTitle}</h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  {t.loginOtpSentTo} <strong className="text-slate-800">{email}</strong>
-                </p>
-              </div>
-
-              {infoMessage && (
-                <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200/80 text-indigo-900 text-xs leading-relaxed space-y-1">
-                  <div className="font-semibold">{infoMessage}</div>
-                  <div className="text-[11px] text-indigo-700/80">{c.checkSpamHint}</div>
-                </div>
-              )}
-
-              {devCode && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] font-bold text-amber-800">{t.loginDevLabel}</div>
-                    <div className="text-2xl font-black tracking-[0.25em] text-amber-950 font-mono mt-0.5">
-                      {devCode}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCode(devCode)}
-                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 transition"
-                  >
-                    {t.loginFillCode}
-                  </button>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  {t.loginCodeLabel}
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="123456"
-                    className="w-full ps-10 pe-3.5 py-3 rounded-xl border border-slate-200 text-center text-lg font-mono font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    dir="ltr"
+        {step === "email" ? (
+          <div className="space-y-5">
+            {/* Continue with Google button */}
+            {googleClientId ? (
+              <div ref={googleBtnRef} className="flex justify-center min-h-[44px]" />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSubtleHint(c.googleFallbackHint);
+                  emailInputRef.current?.focus();
+                }}
+                className="w-full h-11 rounded-xl border border-[#3a3f4a] bg-[#202329] hover:bg-[#272b33] hover:border-[#4b5160] text-slate-100 text-sm font-semibold flex items-center justify-center gap-2.5 transition"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
                   />
-                </div>
+                  <path
+                    fill="#34A853"
+                    d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.615 24 12.255 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.64 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+                <span>{c.googleBtn}</span>
+              </button>
+            )}
+
+            {/* OR Divider */}
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-[#2f333c]" />
+              <span className="text-[11px] font-medium tracking-wider text-slate-400 uppercase">
+                {c.or}
+              </span>
+              <div className="h-px flex-1 bg-[#2f333c]" />
+            </div>
+
+            {subtleHint && (
+              <div className="px-3 py-2 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-200 text-[11px] text-center leading-relaxed">
+                {subtleHint}
               </div>
+            )}
+
+            {/* Email Input + Light Continue Button */}
+            <form onSubmit={handleRequestCode} className="space-y-4">
+              <input
+                ref={emailInputRef}
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={c.emailPlaceholder}
+                className="w-full h-11 px-3.5 rounded-xl bg-[#16181d] border border-[#3a3f4a] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/35 transition"
+                dir="ltr"
+              />
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60 transition"
+                className="w-full h-11 rounded-xl bg-[#e2e5ea] hover:bg-white text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-60 transition"
               >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4" />
-                )}
-                {t.loginVerifyBtn}
+                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {c.continueBtn}
               </button>
+            </form>
+          </div>
+        ) : (
+          <form onSubmit={handleVerifyCode} className="space-y-4">
+            <p className="text-xs text-slate-400 text-center -mt-3 mb-2">
+              {c.otpSub}{" "}
+              <span className="text-slate-200 font-semibold" dir="ltr">
+                {email}
+              </span>
+            </p>
 
-              <div className="flex items-center justify-between text-xs pt-1">
+            {devCode && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-between gap-2">
+                <span className="text-sm font-mono font-bold tracking-[0.2em] text-amber-200">
+                  {devCode}
+                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setStep("email");
-                    setCode("");
-                    setDevCode(null);
-                    setError(null);
-                  }}
-                  className="text-slate-500 hover:text-slate-800 underline"
+                  onClick={() => setCode(devCode)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-bold"
                 >
-                  {t.loginChangeEmail}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRequestCode}
-                  className="text-indigo-600 hover:text-indigo-800 font-semibold"
-                >
-                  {t.loginResend}
+                  {t.loginFillCode}
                 </button>
               </div>
-            </form>
-          )}
+            )}
 
-          <div className="pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-center text-[11px] text-slate-600 font-semibold">
-            <div className="p-2 rounded-xl bg-slate-50">
-              <Sparkles className="w-4 h-4 text-indigo-500 mx-auto mb-1" />
-              {c.freePerks[0]}
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50">
-              <ShieldCheck className="w-4 h-4 text-violet-500 mx-auto mb-1" />
-              {c.freePerks[1]}
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto mb-1" />
-              {c.freePerks[2]}
-            </div>
-          </div>
+            <input
+              ref={codeInputRef}
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder={c.codePlaceholder}
+              className="w-full h-12 px-3.5 rounded-xl bg-[#16181d] border border-[#3a3f4a] text-center text-lg font-mono font-bold tracking-[0.35em] text-white placeholder:text-slate-500 placeholder:tracking-normal placeholder:text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/35 transition"
+              dir="ltr"
+            />
 
-          {onBackToLanding && (
             <button
-              type="button"
-              onClick={onBackToLanding}
-              className="w-full text-center text-xs font-semibold text-slate-500 hover:text-indigo-600 transition pt-1"
+              type="submit"
+              disabled={loading}
+              className="w-full h-11 rounded-xl bg-[#e2e5ea] hover:bg-white text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-60 transition"
             >
-              {t.loginBackLanding}
+              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {c.verifyBtn}
             </button>
-          )}
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("email");
+                  setCode("");
+                  setDevCode(null);
+                  setError(null);
+                }}
+                className="text-slate-400 hover:text-white underline underline-offset-2 transition"
+              >
+                {c.changeEmail}
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestCode}
+                className="text-slate-300 hover:text-white underline underline-offset-2 transition"
+              >
+                {c.resend}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Clean subtle perks + terms footer */}
+        <div className="mt-6 text-center space-y-2.5">
+          <div className="text-[11px] font-medium text-slate-300">{c.creditsNote}</div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">{c.footer}</p>
         </div>
       </div>
     </div>
