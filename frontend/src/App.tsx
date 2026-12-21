@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   Globe,
+  HelpCircle,
   History,
   Layers,
   Loader2,
@@ -56,8 +57,171 @@ type AppView = "workspace" | "storefront" | "my_store";
 
 const PRICE_PRESETS = [-30, -20, -10, 0, 15, 30, 50, 100];
 
+const UX_COPY = {
+  en: {
+    navMaster: "Master Catalog",
+    navMyStore: "My Store & Orders",
+    navGuide: "How to Sell?",
+    close: "Close",
+    scanningTitle: "AI is scanning your shelf photo...",
+    scanningStageSingle: (name: string) =>
+      `Detecting products, reading price tags & fetching official catalog photos for ${name}...`,
+    scanningStageBatch: (i: number, total: number, name: string) =>
+      `Batch scanning photo ${i} of ${total}: ${name}...`,
+    pricingExactToast: "All prices updated to match the exact shelf prices (0%).",
+    pricingUpToast: (p: number) => `All catalog prices increased by +${p}% above shelf price.`,
+    pricingDownToast: (p: number) => `All catalog prices discounted by -${p}% below shelf price.`,
+    enrichedToast: "Catalog enriched with official web packshots and specs!",
+    connectFirstErr: (plat: string) =>
+      `Connect your ${plat} store details first in the window that just opened — or use CSV Export / Instant Shop with zero setup!`,
+    noFilterMatch: "No products match your current filter.",
+    exportTips: {
+      shopify: "Shopify CSV downloaded! Next: open Shopify Admin → Products → Import and upload this file.",
+      woocommerce: "WooCommerce CSV downloaded! Next: open WordPress → Products → Import and upload this file.",
+      ebay: "eBay US CSV downloaded! Next: open eBay Seller Hub → Reports → Uploads and upload this file.",
+      amazon: "Amazon CSV downloaded! Next: open Amazon Seller Central → Catalog → Add Products via Upload.",
+      shopee: "Shopee / Lazada CSV downloaded! Next: open Seller Centre → Mass Upload and drag this file in.",
+      excel: "Excel catalog CSV downloaded! Ready to open in Excel or Google Sheets.",
+    },
+    connectShopifyBtn: "Connect Shopify API",
+    publishShopifyBtn: "Publish to Shopify",
+    connectWooBtn: "Connect WooCommerce",
+    publishWooBtn: "Publish to WooCommerce",
+    connectWebhookBtn: "Connect TikTok / Webhook",
+    sendWebhookBtn: (lbl: string) => `Send to ${lbl}`,
+    launchGuideBtn: "How to Upload?",
+    onboardTitle: "How ShelfDrop AI works — 3 simple steps",
+    onboardSteps: [
+      {
+        num: "1",
+        title: "Snap or Upload Shelf Photos (Free)",
+        desc: "Take 1 or up to 10 shelf photos from your phone. AI automatically crops every product, reads shelf prices & pulls official web packshots.",
+      },
+      {
+        num: "2",
+        title: "Set Your Profit Margin (±%)",
+        desc: "Adjust all prices together in 1 click (e.g. +35% markup or -15% discount) and review auto-written product descriptions.",
+      },
+      {
+        num: "3",
+        title: "Sell Anywhere in 1 Click",
+        desc: "No store? Share your Built-In Instant Shop (/s/your-shop) in 60s. Have a store? Auto-publish via API or download ready CSVs.",
+      },
+    ],
+    btnOpenInstant: "Open My Instant Shop",
+    btnOpenGuide: "See Full Store Launch Guide",
+  },
+  th: {
+    navMaster: "แคตตาล็อกรวม",
+    navMyStore: "ร้านของฉัน & ออเดอร์",
+    navGuide: "วิธีขาย & อัปโหลด",
+    close: "ปิด",
+    scanningTitle: "AI กำลังวิเคราะห์ภาพชั้นวางสินค้าของคุณ...",
+    scanningStageSingle: (name: string) =>
+      `กำลังแยกสินค้า อ่านป้ายราคา และดึงภาพแคตตาล็อกทางการจากเว็บ (${name})...`,
+    scanningStageBatch: (i: number, total: number, name: string) =>
+      `กำลังสแกนภาพที่ ${i} จาก ${total}: ${name}...`,
+    pricingExactToast: "อัปเดตราคาทั้งหมดให้ตรงกับป้ายราคาบนชั้นวางแล้ว (0%)",
+    pricingUpToast: (p: number) => `ปรับราคาสินค้าทั้งหมดเพิ่มขึ้น +${p}% เรียบร้อยแล้ว`,
+    pricingDownToast: (p: number) => `ปรับลดราคาสินค้าทั้งหมดลง -${p}% เรียบร้อยแล้ว`,
+    enrichedToast: "ดึงภาพสินค้าและรายละเอียดจากเว็บเรียบร้อยแล้ว!",
+    connectFirstErr: (plat: string) =>
+      `กรุณากรอกข้อมูลเชื่อมต่อร้าน ${plat} ในหน้าต่างที่เปิดขึ้นก่อน (หรือใช้ไฟล์ CSV / หน้าร้านสำเร็จรูปได้ทันที!)`,
+    noFilterMatch: "ไม่พบสินค้าที่ตรงกับตัวกรอง",
+    exportTips: {
+      shopify: "ดาวน์โหลดไฟล์ Shopify CSV แล้ว! ขั้นตอนถัดไป: ไปที่ Shopify Admin → Products → Import",
+      woocommerce: "ดาวน์โหลดไฟล์ Woo CSV แล้ว! ขั้นตอนถัดไป: ไปที่ WordPress → Products → Import",
+      ebay: "ดาวน์โหลดไฟล์ eBay US CSV แล้ว! ขั้นตอนถัดไป: ไปที่ eBay Seller Hub → Reports → Uploads",
+      amazon: "ดาวน์โหลดไฟล์ Amazon CSV แล้ว! ขั้นตอนถัดไป: ไปที่ Seller Central → Add Products via Upload",
+      shopee: "ดาวน์โหลดไฟล์ Shopee / Lazada CSV แล้ว! ขั้นตอนถัดไป: ไปที่ Seller Centre → อัปโหลดแบบชุด (Mass Upload)",
+      excel: "ดาวน์โหลดไฟล์ Excel CSV แล้ว! เปิดดูใน Excel หรือ Google Sheets ได้ทันที",
+    },
+    connectShopifyBtn: "เชื่อมต่อ Shopify API",
+    publishShopifyBtn: "อัปโหลดขึ้น Shopify",
+    connectWooBtn: "เชื่อมต่อ WooCommerce",
+    publishWooBtn: "อัปโหลดขึ้น WooCommerce",
+    connectWebhookBtn: "เชื่อมต่อ TikTok / Webhook",
+    sendWebhookBtn: (lbl: string) => `ส่งไปยัง ${lbl}`,
+    launchGuideBtn: "คู่มืออัปโหลด",
+    onboardTitle: "เริ่มต้นขายง่ายๆ ใน 3 ขั้นตอน",
+    onboardSteps: [
+      {
+        num: "1",
+        title: "ถ่ายรูปหรืออัปโหลดชั้นวาง (ฟรี)",
+        desc: "ถ่ายจากมือถือหรืออัปโหลดทีละหลายภาพ AI จะตัดแยกทุกสินค้า อ่านป้ายราคา และดึงภาพสตูดิโอจากเว็บอัตโนมัติ",
+      },
+      {
+        num: "2",
+        title: "ตั้งกำไรหรือส่วนลดทั้งชั้น (±%)",
+        desc: "ปรับราคาสินค้าทั้งหมดในคลิกเดียว (เช่น +35% หรือ -15%) พร้อมคำอธิบายสินค้าที่เขียนให้อัตโนมัติ",
+      },
+      {
+        num: "3",
+        title: "ลงขายทันทีในคลิกเดียว",
+        desc: "ยังไม่มีร้าน? ใช้หน้าร้านสำเร็จรูปในตัว (/s/ชื่อร้าน) ฟรี หรือส่งออก CSV ไป Shopee / Lazada / TikTok / Shopify",
+      },
+    ],
+    btnOpenInstant: "เปิดหน้าร้านของฉัน",
+    btnOpenGuide: "ดูคู่มือเปิดร้าน & อัปโหลด",
+  },
+  he: {
+    navMaster: "קטלוג מאוחד",
+    navMyStore: "החנות וההזמנות שלי",
+    navGuide: "איך מעלים ומוכרים?",
+    close: "סגור",
+    scanningTitle: "ה-AI מנתח את תמונת המדף בחשבון שלך...",
+    scanningStageSingle: (name: string) =>
+      `מזהה מוצרים, קורא תוויות מחיר ושולף תמונות קטלוג מקצועיות מהרשת (${name})...`,
+    scanningStageBatch: (i: number, total: number, name: string) =>
+      `סורק תמונה ${i} מתוך ${total}: ${name}...`,
+    pricingExactToast: "כל המחירים עודכנו למחיר המדויק שמופיע בתמונה (0%).",
+    pricingUpToast: (p: number) => `כל המחירים בקטלוג הועלו ב-+${p}% ביחס למחיר בתמונה.`,
+    pricingDownToast: (p: number) => `כל המחירים בקטלוג הוזלו ב--${p}% ביחס למחיר בתמונה.`,
+    enrichedToast: "הקטלוג הועשר בפרטים ותמונות מקצועיות מהרשת!",
+    connectFirstErr: (plat: string) =>
+      `הזן קודם את פרטי החיבור של ${plat} בחלון שנפתח — או השתמש בייצוא CSV / בחנות המובנית ללא צורך ב-API!`,
+    noFilterMatch: "לא נמצאו מוצרים התואמים לסינון.",
+    exportTips: {
+      shopify: "קובץ Shopify CSV ירד! הצעד הבא: ב-Shopify Admin ← Products ← Import והעלה את הקובץ.",
+      woocommerce: "קובץ WooCommerce CSV ירד! הצעד הבא: ב-WordPress ← Products ← Import והעלה את הקובץ.",
+      ebay: "קובץ eBay US CSV ירד! הצעד הבא: ב-eBay Seller Hub ← Reports ← Uploads והעלה את הקובץ.",
+      amazon: "קובץ Amazon CSV ירד! הצעד הבא: ב-Amazon Seller Central ← Add Products via Upload.",
+      shopee: "קובץ Shopee / Lazada CSV ירד! הצעד הבא: ב-Seller Centre ← Mass Upload והעלה את הקובץ.",
+      excel: "קובץ ה-Excel ירד בהצלחה! מוכן לפתיחה ב-Excel או ב-Google Sheets.",
+    },
+    connectShopifyBtn: "חבר Shopify API",
+    publishShopifyBtn: "העלה ל-Shopify",
+    connectWooBtn: "חבר WooCommerce",
+    publishWooBtn: "העלה ל-WooCommerce",
+    connectWebhookBtn: "חבר TikTok / Webhook",
+    sendWebhookBtn: (lbl: string) => `שלח ל-${lbl}`,
+    launchGuideBtn: "מדריך העלאה לחנות",
+    onboardTitle: "איך עובדים עם ShelfDrop AI ב-3 שלבים פשוטים",
+    onboardSteps: [
+      {
+        num: "1",
+        title: "מצלמים או מעלים תמונת מדף (חינם)",
+        desc: "צלם מהטלפון או העלה עד 10 תמונות יחד. ה-AI מפריד כל מוצר, קורא מחיר מהתווית ושולף תמונות קטלוג מקצועיות.",
+      },
+      {
+        num: "2",
+        title: "קובעים אחוז רווח או הנחה (±%)",
+        desc: "מעלים או מורידים את כל המחירים יחד בלחיצה אחת (למשל +35% רווח) ועורכים כותרות ותיאורים אוטומטיים.",
+      },
+      {
+        num: "3",
+        title: "מוכרים ומעלים בלחיצה",
+        desc: "אין לך חנות? פתח את החנות המובנית (/s/your-shop) ב-60 שניות. יש חנות? העלה אוטומטית ב-API או בקובץ CSV מוכן.",
+      },
+    ],
+    btnOpenInstant: "פתח את החנות המובנית שלי",
+    btnOpenGuide: "מדריך מלא לחיבור חנויות והעלאה",
+  },
+} as const;
+
 export default function App() {
   const { lang, t } = useI18n();
+  const ux = UX_COPY[lang];
   // Auth & Landing state
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -259,8 +423,8 @@ export default function App() {
         const f = files[i];
         setScanStageText(
           files.length > 1
-            ? `Batch scanning photo ${i + 1} of ${files.length}: ${f.name} (YOLO-World + Gemini 3.5 Flash + SerpAPI)...`
-            : `Analyzing ${f.name} with YOLO-World + Gemini 3.5 Flash + SerpAPI...`
+            ? ux.scanningStageBatch(i + 1, files.length, f.name)
+            : ux.scanningStageSingle(f.name)
         );
         lastScan = await api.uploadShelf(f, true, lang);
       }
@@ -321,10 +485,10 @@ export default function App() {
         kind: "ok",
         text:
           nextPercent === 0
-            ? "כל המחירים עודכנו למחיר המדויק שמופיע בתמונה (0%)."
+            ? ux.pricingExactToast
             : nextPercent > 0
-            ? `כל המחירים בקטלוג הועלו ב-${nextPercent}% ביחס למחיר בתמונה.`
-            : `כל המחירים בקטלוג הוזלו ב-${Math.abs(nextPercent)}% ביחס למחיר בתמונה.`,
+            ? ux.pricingUpToast(nextPercent)
+            : ux.pricingDownToast(Math.abs(nextPercent)),
       });
     } finally {
       setApplyingPricing(false);
@@ -339,7 +503,7 @@ export default function App() {
       setActiveScan(updated);
       setStatusBanner({
         kind: "ok",
-        text: "הקטלוג הועשר בפרטים ותמונות מקצועיות מהרשת!",
+        text: ux.enrichedToast,
       });
     } finally {
       setEnrichingAll(false);
@@ -366,7 +530,7 @@ export default function App() {
       setShowIntegrations(true);
       setStatusBanner({
         kind: "err",
-        text: `יש להזין קודם את פרטי ה-API של ${platform} בחלון חיבורי ה-API.`,
+        text: ux.connectFirstErr(platform),
       });
       return;
     }
@@ -420,7 +584,7 @@ export default function App() {
       }
       setActiveScan((prev) => (prev ? { ...prev, export_unlocked: true } : prev));
       await refreshWallet();
-      setStatusBanner({ kind: "ok", text: `Export (${fmt.toUpperCase()}) downloaded!` });
+      setStatusBanner({ kind: "ok", text: ux.exportTips[fmt] });
     } catch (err) {
       if (!handleCreditError(err)) {
         setStatusBanner({
@@ -687,7 +851,7 @@ export default function App() {
                   }`}
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
-                  Master Catalog ({scans.length})
+                  {ux.navMaster} ({scans.length})
                 </button>
               )}
               <button
@@ -702,12 +866,19 @@ export default function App() {
                 }`}
               >
                 <Store className="w-3.5 h-3.5" />
-                My Store & Orders
+                {ux.navMyStore}
                 {newOrdersCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px]">
                     {newOrdersCount}
                   </span>
                 )}
+              </button>
+              <button
+                onClick={() => setShowLaunchGuide(true)}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 text-slate-600 hover:text-indigo-700 transition"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                {ux.navGuide}
               </button>
             </nav>
           </div>
@@ -806,10 +977,63 @@ export default function App() {
               <span>{statusBanner.text}</span>
             </div>
             <button onClick={() => setStatusBanner(null)} className="underline shrink-0">
-              סגור
+              {ux.close}
             </button>
           </div>
         )}
+
+        {/* Mobile / Tablet Quick Tabs (always visible below lg so mobile sellers can reach My Store, Master Catalog & Guide in 1 tap) */}
+        <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1">
+          <button
+            onClick={() => {
+              setView("workspace");
+              setIsMasterCatalog(false);
+              setStorefrontProduct(null);
+            }}
+            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${
+              view === "workspace" && !isMasterCatalog
+                ? "bg-indigo-600 border-indigo-600 text-white"
+                : "bg-white border-slate-200 text-slate-700"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            {t.tabStudio}
+          </button>
+          {scans.length > 0 && (
+            <button
+              onClick={openMasterCatalog}
+              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${
+                view === "workspace" && isMasterCatalog
+                  ? "bg-indigo-600 border-indigo-600 text-white"
+                  : "bg-white border-slate-200 text-slate-700"
+              }`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              {ux.navMaster} ({scans.length})
+            </button>
+          )}
+          <button
+            onClick={() => {
+              setView("my_store");
+              setStorefrontProduct(null);
+            }}
+            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${
+              view === "my_store"
+                ? "bg-indigo-600 border-indigo-600 text-white"
+                : "bg-white border-slate-200 text-slate-700"
+            }`}
+          >
+            <Store className="w-3.5 h-3.5" />
+            {ux.navMyStore}
+          </button>
+          <button
+            onClick={() => setShowLaunchGuide(true)}
+            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border bg-indigo-50 border-indigo-200 text-indigo-700"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            {ux.navGuide}
+          </button>
+        </div>
 
         {scanning && (
           <div className="p-6 rounded-3xl bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg flex items-center gap-4">
@@ -817,7 +1041,7 @@ export default function App() {
               <Loader2 className="w-6 h-6 animate-spin" />
             </div>
             <div>
-              <div className="font-black text-lg">מנתח את תמונת המדף בחשבון שלך...</div>
+              <div className="font-black text-lg">{ux.scanningTitle}</div>
               <div className="text-sm text-indigo-100 mt-0.5">{scanStageText}</div>
             </div>
           </div>
@@ -1104,7 +1328,7 @@ export default function App() {
                     ) : (
                       <ShoppingBag className="w-3.5 h-3.5" />
                     )}
-                    {integrations?.shopify_ready ? "Publish to Shopify" : "Connect Shopify API"}
+                    {integrations?.shopify_ready ? ux.publishShopifyBtn : ux.connectShopifyBtn}
                   </button>
 
                   <button
@@ -1121,7 +1345,7 @@ export default function App() {
                     ) : (
                       <Rocket className="w-3.5 h-3.5" />
                     )}
-                    {integrations?.woo_ready ? "Publish to WooCommerce" : "Connect WooCommerce API"}
+                    {integrations?.woo_ready ? ux.publishWooBtn : ux.connectWooBtn}
                   </button>
 
                   <button
@@ -1139,8 +1363,8 @@ export default function App() {
                       <Plug className="w-3.5 h-3.5" />
                     )}
                     {integrations?.webhook_ready
-                      ? `Send to ${integrations.webhook_platform_label}`
-                      : "Connect TikTok / Webhook"}
+                      ? ux.sendWebhookBtn(integrations.webhook_platform_label)
+                      : ux.connectWebhookBtn}
                   </button>
                 </div>
 
@@ -1240,8 +1464,8 @@ export default function App() {
                     onClick={() => setShowLaunchGuide(true)}
                     className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center gap-1.5 transition"
                   >
-                    <Rocket className="w-3.5 h-3.5" />
-                    Launch Store Guide
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    {ux.launchGuideBtn}
                   </button>
 
                   <button
@@ -1317,7 +1541,7 @@ export default function App() {
 
                 {filteredProducts.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-                    לא נמצאו מוצרים התואמים לסינון.
+                    {ux.noFilterMatch}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1344,17 +1568,42 @@ export default function App() {
           </>
         )}
 
-        {/* Empty welcome state — clean & localized */}
-        {!activeScan && !scanning && (
-          <section className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 text-center max-w-2xl mx-auto space-y-4 shadow-sm">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
-              <Camera className="w-8 h-8" />
+        {/* Empty welcome state — clean, localized 3-step guided onboarding */}
+        {!activeScan && !scanning && view === "workspace" && (
+          <section className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-9 max-w-4xl mx-auto space-y-6 shadow-sm">
+            <div className="text-center space-y-2 max-w-2xl mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                <Camera className="w-7 h-7" />
+              </div>
+              <h2 className="text-2xl font-black text-slate-900">
+                {t.welcomeTitle(user.display_name, wallet?.credits_balance ?? 15)}
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">{t.welcomeDesc}</p>
             </div>
-            <h2 className="text-2xl font-black text-slate-900">
-              {t.welcomeTitle(user.display_name, wallet?.credits_balance ?? 15)}
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">{t.welcomeDesc}</p>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+
+            <div className="space-y-3">
+              <div className="text-xs font-extrabold text-indigo-700 uppercase tracking-wider text-center">
+                {ux.onboardTitle}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {ux.onboardSteps.map((st) => (
+                  <div
+                    key={st.num}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0">
+                        {st.num}
+                      </span>
+                      <span className="font-extrabold text-xs text-slate-900">{st.title}</span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{st.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 onClick={() => cameraInputRef.current?.click()}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
@@ -1363,11 +1612,32 @@ export default function App() {
                 {t.btnOpenCam}
               </button>
               <button
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+              >
+                <Upload className="w-4 h-4" />
+                {t.btnPickFile}
+              </button>
+              <button
+                onClick={() => setView("my_store")}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+              >
+                <Store className="w-4 h-4" />
+                {ux.btnOpenInstant}
+              </button>
+              <button
                 onClick={() => setShowIntegrations(true)}
                 className="px-4 py-2.5 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs hover:bg-indigo-100 flex items-center gap-1.5"
               >
                 <Plug className="w-4 h-4" />
                 {t.btnApis}
+              </button>
+              <button
+                onClick={() => setShowLaunchGuide(true)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs hover:bg-slate-50 flex items-center gap-1.5"
+              >
+                <HelpCircle className="w-4 h-4 text-indigo-600" />
+                {ux.btnOpenGuide}
               </button>
             </div>
           </section>

@@ -377,7 +377,7 @@ def api_billing_status(user: dict = Depends(require_user)):
 def api_billing_checkout(body: CheckoutRequestBody, user: dict = Depends(require_user)):
     plan = PLANS_BY_ID.get(body.plan_id)
     if not plan:
-        raise HTTPException(status_code=404, detail="חבילת קרדיטים לא נמצאה.")
+        raise HTTPException(status_code=404, detail="Credit pack not found.")
 
     live_url = get_checkout_url_for_plan(plan["id"], user["email"])
     if live_url:
@@ -392,7 +392,7 @@ def api_billing_checkout(body: CheckoutRequestBody, user: dict = Depends(require
     new_balance = add_credits(
         user_id=user["id"],
         amount=int(plan["credits"]),
-        reason=f"רכישת {plan['name']} (+{plan['credits']} קרדיטים — מצב דמו)",
+        reason=f"Purchased {plan['name']} (+{plan['credits']} credits — sandbox demo)",
         ref_id=plan["id"],
         new_plan=new_plan,
     )
@@ -401,7 +401,7 @@ def api_billing_checkout(body: CheckoutRequestBody, user: dict = Depends(require
         "credits_added": int(plan["credits"]),
         "credits_balance": new_balance,
         "plan": plan,
-        "message": f"נוספו {plan['credits']} קרדיטים לחשבונך בהצלחה (מצב דמו לפני חיבור סליקה חיה)!",
+        "message": f"Added {plan['credits']} credits to your account (sandbox mode).",
     }
 
 
@@ -860,8 +860,8 @@ def _ensure_scan_credits_unlocked(user_id: str, scan: ScanRecord, action_label: 
                 "required": cost,
                 "balance": balance,
                 "message": (
-                    f"נדרשים {cost} קרדיטים להעלאת/ייצוא {active_count} מוצרים פעילים "
-                    f"(יש לך כרגע {balance} קרדיטים). ניתן להסתיר מוצרים מיותרים או לרכוש חבילת קרדיטים."
+                    f"Requires {cost} credits to publish/export {active_count} active products "
+                    f"(current balance: {balance}). Hide unneeded items or top up credits to continue."
                 ),
             },
         )
