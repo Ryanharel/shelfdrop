@@ -647,4 +647,77 @@ def generate_ai_white_studio_packshot(
             last_err = str(exc)
             logger.warning("Studio packshot model %s failed: %s", model_name, last_err[:160])
             continue
-    return None, last_err
+
+    # Reliable zero-quota fallback: smart edge-preserving pure-white studio card with Pillow
+    try:
+        from PIL import ImageDraw, ImageEnhance, ImageFilter, ImageOps
+
+        src = Image.open(io.BytesIO(crop_bytes)).convert("RGB")
+        # Gentle white-balance, autocontrast & crispness boost
+        src = ImageOps.autocontrast(src, cutoff=1)
+        src = ImageEnhance.Sharpness(src).enhance(1.25)
+        src = ImageEnhance.Color(src).enhance(1.08)
+
+        # Flood-whiten uniform outer edge pixels close to corner shelf tones
+        rgba = src.convert("RGBA")
+        px = rgba.load()
+        rw, rh = rgba.size
+        corners = [
+            px[0, 0][:3],
+            px[rw - 1, 0][:3],
+            px[0, rh - 1][:3],
+            px[rw - 1, rh - 1][:3],
+        ]
+        visited = set()
+        queue = [(0, 0), (rw - 1, 0), (0, rh - 1), (rw - 1, rh - 1)]
+        for x in range(0, rw, max(1, rw // 12)):
+            queue.append((x, 0))
+            queue.append((x, rh - 1))
+        for y in range(0, rh, max(1, rh // 12)):
+            queue.append((0, y))
+            queue.append((rw - 1, y))
+
+        def _is_bg(rgb):
+            for c in corners:
+                if abs(rgb[0] - c[0]) + abs(rgb[1] - c[1]) + abs(rgb[2] - c[2]) < 58:
+                    return True
+            return False
+
+        while queue:
+            cx, cy = queue.pop()
+            if (cx, cy) in visited or cx < 0 or cy < 0 or cx >= rw or cy >= rh:
+                continue
+            visited.add((cx, cy))
+            if _is_bg(px[cx, cy][:3]):
+                px[cx, cy] = (255, 255, 255, 0)
+                if cx + 1 < rw:
+                    queue.append((cx + 1, cy))
+                if cx - 1 >= 0:
+                    queue.append((cx - 1, cy))
+                if cy + 1 < rh:
+                    queue.append((cx, cy + 1))
+                if cy - 1 >= 0:
+                    queue.append((cx, cy - 1))
+
+        # Place cleanly centered on pure #FFFFFF 800x800 e-commerce canvas with soft floor shadow
+        canvas_sz = 800
+        canvas = Image.new("RGBA", (canvas_sz, canvas_sz), (255, 255, 255, 255))
+        fitted = ImageOps.contain(rgba, (int(canvas_sz * 0.80), int(canvas_sz * 0.80)), method=Image.Resampling.LANCZOS)
+        fw, fh = fitted.size
+        ox = (canvas_sz - fw) // 2
+        oy = (canvas_sz - fh) // 2
+
+        shadow = Image.new("RGBA", (canvas_sz, canvas_sz), (0, 0, 0, 0))
+        ImageDraw.Draw(shadow).ellipse(
+            [ox + int(fw * 0.12), oy + fh - 12, ox + int(fw * 0.88), oy + fh + 22],
+            fill=(15, 23, 42, 34),
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(14))
+        canvas = Image.alpha_composite(canvas, shadow)
+        canvas.paste(fitted, (ox, oy), fitted)
+
+        out_buf = io.BytesIO()
+        canvas.convert("RGB").save(out_buf, format="PNG")
+        return out_buf.getvalue(), None
+    except Exception as fb_exc:
+        return None, f"{last_err} | fallback error: {fb_exc}"
