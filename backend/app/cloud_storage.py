@@ -15,6 +15,18 @@ logger = logging.getLogger(__name__)
 PRIVATE_BUCKET = "shelf-uploads"
 PUBLIC_BUCKET = "product-crops"
 
+_SHARED_HTTP_CLIENT: Optional[httpx.Client] = None
+
+
+def _get_http_client() -> httpx.Client:
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+        _SHARED_HTTP_CLIENT = httpx.Client(
+            timeout=25.0,
+            limits=httpx.Limits(max_connections=24, max_keepalive_connections=16),
+        )
+    return _SHARED_HTTP_CLIENT
+
 
 def _storage_headers(content_type: Optional[str] = None) -> dict:
     _, key = get_supabase_config()
@@ -53,10 +65,9 @@ def upload_private_shelf_bytes(filename: str, data: bytes, content_type: Optiona
         headers = _storage_headers(ctype)
         headers["x-upsert"] = "true"
         try:
-            with httpx.Client(timeout=25.0) as client:
-                resp = client.post(url, content=data, headers=headers)
-                if resp.status_code not in (200, 201):
-                    logger.warning("Supabase private upload failed (%s): %s", resp.status_code, resp.text[:200])
+            resp = _get_http_client().post(url, content=data, headers=headers)
+            if resp.status_code not in (200, 201):
+                logger.warning("Supabase private upload failed (%s): %s", resp.status_code, resp.text[:200])
         except Exception as exc:
             logger.warning("Supabase private upload exception: %s", exc)
     else:
@@ -82,10 +93,9 @@ def download_private_shelf_bytes(filename: str) -> Optional[Tuple[bytes, str]]:
         sb_url, _ = get_supabase_config()
         url = f"{sb_url}/storage/v1/object/authenticated/{PRIVATE_BUCKET}/{quote(safe)}"
         try:
-            with httpx.Client(timeout=20.0) as client:
-                resp = client.get(url, headers=_storage_headers())
-                if resp.status_code == 200:
-                    return resp.content, resp.headers.get("content-type", ctype)
+            resp = _get_http_client().get(url, headers=_storage_headers())
+            if resp.status_code == 200:
+                return resp.content, resp.headers.get("content-type", ctype)
         except Exception as exc:
             logger.warning("Supabase private download failed for %s: %s", safe, exc)
     return None
@@ -107,11 +117,10 @@ def upload_public_crop_bytes(filename: str, data: bytes, content_type: Optional[
         headers["x-upsert"] = "true"
         headers["cache-control"] = "31536000"
         try:
-            with httpx.Client(timeout=25.0) as client:
-                resp = client.post(upload_url, content=data, headers=headers)
-                if resp.status_code in (200, 201):
-                    return f"{sb_url}/storage/v1/object/public/{PUBLIC_BUCKET}/{quote(safe)}"
-                logger.warning("Supabase public crop upload failed (%s): %s", resp.status_code, resp.text[:200])
+            resp = _get_http_client().post(upload_url, content=data, headers=headers)
+            if resp.status_code in (200, 201):
+                return f"{sb_url}/storage/v1/object/public/{PUBLIC_BUCKET}/{quote(safe)}"
+            logger.warning("Supabase public crop upload failed (%s): %s", resp.status_code, resp.text[:200])
         except Exception as exc:
             logger.warning("Supabase public crop upload exception: %s", exc)
 

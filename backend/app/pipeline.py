@@ -156,12 +156,6 @@ def run_shelf_scan_pipeline(
                 continue
 
             product_id = f"p_{uuid.uuid4().hex[:8]}"
-            crop_url, studio_crop_url = save_product_crops(
-                image_path=image_path,
-                scan_id=scan_id,
-                product_id=product_id,
-                box=bbox,
-            )
             sell_price = compute_sell_price(
                 it["shelf_price"],
                 settings.default_exchange_rate,
@@ -190,8 +184,8 @@ def run_shelf_scan_pipeline(
                 shelf_row=shelf_row,
                 bbox=bbox,
                 all_bboxes=[bbox],
-                crop_url=crop_url,
-                studio_crop_url=studio_crop_url,
+                crop_url="",
+                studio_crop_url="",
                 selected_image_mode="studio",
                 tags=tags,
                 confidence=bbox.confidence,
@@ -202,6 +196,21 @@ def run_shelf_scan_pipeline(
             sku_counter += 1
             if dup_slug:
                 dup_group_index[dup_slug] = item
+
+        # Upload all product crops & studio cards concurrently (10x faster than sequential cloud uploads)
+        if products:
+            def _crop_and_upload(prod: ProductItem) -> None:
+                c_url, s_url = save_product_crops(
+                    image_path=image_path,
+                    scan_id=scan_id,
+                    product_id=prod.id,
+                    box=prod.bbox,
+                )
+                prod.crop_url = c_url
+                prod.studio_crop_url = s_url
+
+            with ThreadPoolExecutor(max_workers=10) as crop_pool:
+                list(crop_pool.map(_crop_and_upload, products))
     else:
         # Local Workstation Mode: YOLO-World multi-scale detection + Single-Pass RapidOCR + Gemini Vision
         raw_boxes, width, height = detect_shelf_products(
@@ -360,7 +369,7 @@ def run_shelf_scan_pipeline(
     # Stage 3: Parallel 4-layer web catalog enrichment (SerpAPI -> Google CSE -> OpenBeautyFacts -> DDG)
     if auto_enrich and settings.auto_enrich_limit > 0 and products:
         candidates = products[: settings.auto_enrich_limit]
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=8) as pool:
             list(
                 pool.map(
                     lambda prod: enrich_product_from_web(
