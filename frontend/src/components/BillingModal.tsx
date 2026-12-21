@@ -66,9 +66,24 @@ export const BillingModal: React.FC<Props> = ({
             </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <div className="px-3.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-black flex items-center gap-1.5">
-              <Coins className="w-4 h-4 text-amber-600" />
-              {wallet.credits_balance} {t.btnCredits}
+            <div
+              className={`px-3.5 py-1.5 rounded-xl border text-sm font-black flex items-center gap-1.5 ${
+                wallet.plan_name === "unlimited"
+                  ? "bg-violet-50 border-violet-200 text-violet-900"
+                  : "bg-amber-50 border-amber-200 text-amber-900"
+              }`}
+            >
+              {wallet.plan_name === "unlimited" ? (
+                <>
+                  <Sparkles className="w-4 h-4 text-violet-600" />
+                  ∞ Unlimited PRO
+                </>
+              ) : (
+                <>
+                  <Coins className="w-4 h-4 text-amber-600" />
+                  {wallet.credits_balance} {t.btnCredits}
+                </>
+              )}
             </div>
             <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-200/70 text-slate-500">
               <X className="w-5 h-5" />
@@ -96,7 +111,14 @@ export const BillingModal: React.FC<Props> = ({
             </div>
           )}
 
-          {!wallet.live_checkout_configured && (
+          {wallet.plan_name === "unlimited" && (
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-violet-50 to-fuchsia-50 border border-violet-200 text-violet-950 text-xs font-bold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-600 shrink-0" />
+              <span>∞ Unlimited Premium VIP Plan is active on your account — all exports and direct store uploads are completely free!</span>
+            </div>
+          )}
+
+          {!wallet.live_checkout_configured && wallet.plan_name !== "unlimited" && (
             <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200/80 text-indigo-900 text-xs flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
               <span>{t.sandboxNotice}</span>

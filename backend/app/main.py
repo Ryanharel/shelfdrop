@@ -35,6 +35,7 @@ from .billing import (
     get_checkout_url_for_plan,
     get_user_wallet,
     verify_lemonsqueezy_signature,
+    verify_stripe_signature,
 )
 from .catalog import build_unified_master_catalog
 from .cloud_storage import (
@@ -44,6 +45,7 @@ from .cloud_storage import (
     download_private_shelf_bytes,
     extract_filename_from_media_url,
     upload_private_shelf_bytes,
+    upload_public_crop_bytes,
 )
 from .config import (
     BASE_DIR,
@@ -91,6 +93,7 @@ from .oauth_shopify import (
 )
 from .pipeline import compute_sell_price, run_shelf_scan_pipeline
 from .publishers import publish_scan_to_platform, test_platform_connection
+from .vision_ai import generate_ai_white_studio_packshot
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -197,6 +200,11 @@ class PublishRequestBody(BaseModel):
 
 class CheckoutRequestBody(BaseModel):
     plan_id: str
+
+
+class MarketPriceApplyBody(BaseModel):
+    offset_percent: float = -5.0
+    rounding_mode: Optional[str] = None
 
 
 class ShopifyOAuthStartBody(BaseModel):
@@ -429,8 +437,45 @@ async def api_lemonsqueezy_webhook(request: Request):
     new_bal = add_credits(
         user_id=user["id"],
         amount=int(plan["credits"]),
-        reason=f"תשלום Lemon Squeezy — {plan['name']}",
+        reason=f"Lemon Squeezy payment — {plan['name']}",
         ref_id=str(payload.get("data", {}).get("id", "")),
+        new_plan="pro" if plan["billing_type"] == "monthly" else "credits",
+    )
+    return {"ok": True, "email": email, "credits_balance": new_bal}
+
+
+@app.post("/api/billing/webhook/stripe")
+async def api_stripe_webhook(request: Request):
+    raw_body = await request.body()
+    sig = request.headers.get("Stripe-Signature", "")
+    if not verify_stripe_signature(raw_body, sig):
+        raise HTTPException(status_code=401, detail="Invalid Stripe signature")
+
+    event = json.loads(raw_body.decode("utf-8"))
+    if event.get("type") not in ("checkout.session.completed", "invoice.paid"):
+        return {"ignored": True, "type": event.get("type")}
+
+    obj = (event.get("data") or {}).get("object") or {}
+    email = (
+        (obj.get("customer_details") or {}).get("email")
+        or obj.get("customer_email")
+        or ""
+    ).strip().lower()
+    plan_id = (
+        obj.get("client_reference_id")
+        or (obj.get("metadata") or {}).get("plan_id")
+        or "credits_100"
+    )
+    plan = PLANS_BY_ID.get(plan_id, PLANS_BY_ID["credits_100"])
+    user = get_user_by_email(email)
+    if not user:
+        return {"ok": False, "reason": "user_not_found", "email": email}
+
+    new_bal = add_credits(
+        user_id=user["id"],
+        amount=int(plan["credits"]),
+        reason=f"Stripe payment — {plan['name']}",
+        ref_id=str(obj.get("id", "")),
         new_plan="pro" if plan["billing_type"] == "monthly" else "credits",
     )
     return {"ok": True, "email": email, "credits_balance": new_bal}
@@ -805,7 +850,8 @@ def api_update_scan_pricing(
 @app.post("/api/scans/{scan_id}/enrich-all", response_model=ScanRecord)
 def api_enrich_all(
     scan_id: str,
-    limit: int = Query(15, ge=1, le=50),
+    limit: int = Query(30, ge=1, le=50),
+    lang: str = Query("en"),
     user: dict = Depends(require_user),
 ):
     scan = get_user_scan(user["id"], scan_id)
@@ -814,17 +860,18 @@ def api_enrich_all(
 
     integ = load_user_integrations(user["id"])
     settings = load_user_settings(user["id"])
-    targets = [p for p in scan.products if not p.enriched][:limit]
+    targets = [p for p in scan.products if not p.web_image_url][:limit]
     if not targets:
         targets = scan.products[:limit]
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=8) as pool:
         list(
             pool.map(
                 lambda prod: enrich_product_from_web(
                     prod,
                     integrations=integ,
                     auto_select_web_image=settings.auto_select_web_image,
+                    lang=lang,
                 ),
                 targets,
             )
@@ -832,6 +879,66 @@ def api_enrich_all(
 
     save_user_scan(user["id"], scan)
     return scan
+
+
+def _convert_market_to_sell_currency(amount: float, from_cur: str, to_cur: str) -> float:
+    """Converts an online market price into the seller's target currency using approximate USD pivots."""
+    to_usd = {"USD": 1.0, "THB": 0.029, "ILS": 0.275, "EUR": 1.08, "GBP": 1.27}
+    f = (from_cur or "USD").upper()
+    t = (to_cur or "USD").upper()
+    if f == t:
+        return amount
+    usd_val = amount * to_usd.get(f, 1.0)
+    return usd_val / to_usd.get(t, 1.0)
+
+
+def _apply_market_pricing_to_scan(scan: ScanRecord, offset_percent: float, rounding_mode: str) -> int:
+    updated_count = 0
+    clamped = max(-50.0, min(100.0, float(offset_percent)))
+    for p in scan.products:
+        if p.market_price is None or p.market_price <= 0:
+            continue
+        base_in_sell_cur = _convert_market_to_sell_currency(
+            p.market_price, p.market_currency, scan.sell_currency
+        )
+        p.sell_price = compute_sell_price(
+            shelf_price=base_in_sell_cur,
+            exchange_rate=1.0,
+            price_adjust_percent=clamped,
+            rounding_mode=rounding_mode,
+        )
+        p.social_caption = generate_social_caption(p)
+        updated_count += 1
+    return updated_count
+
+
+@app.post("/api/scans/{scan_id}/price-by-market", response_model=ScanRecord)
+def api_price_scan_by_market(
+    scan_id: str,
+    body: MarketPriceApplyBody,
+    user: dict = Depends(require_user),
+):
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    rmode = body.rounding_mode or scan.rounding_mode
+    _apply_market_pricing_to_scan(scan, body.offset_percent, rmode)
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+@app.post("/api/catalog/price-by-market", response_model=ScanRecord)
+def api_price_master_by_market(
+    body: MarketPriceApplyBody,
+    user: dict = Depends(require_user),
+):
+    scans = list_user_scans(user["id"])
+    for scan in scans:
+        rmode = body.rounding_mode or scan.rounding_mode
+        if _apply_market_pricing_to_scan(scan, body.offset_percent, rmode) > 0:
+            save_user_scan(user["id"], scan)
+    profile = get_or_create_store_profile(user)
+    return build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
 
 
 def _ensure_scan_credits_unlocked(user_id: str, scan: ScanRecord, action_label: str) -> int:
@@ -984,12 +1091,70 @@ def api_enrich_single_product(
     integ = load_user_integrations(user["id"])
     settings = load_user_settings(user["id"])
     custom_q = body.query if body else None
+    req_lang = body.lang if body else "en"
     enrich_product_from_web(
         product,
         custom_query=custom_q,
         integrations=integ,
         auto_select_web_image=settings.auto_select_web_image,
+        lang=req_lang,
     )
+    save_user_scan(user["id"], scan)
+    return product
+
+
+@app.post("/api/products/{product_id}/studio-packshot")
+def api_generate_studio_packshot(
+    product_id: str,
+    user: dict = Depends(require_user),
+):
+    """
+    Generates a clean pure-white (#FFFFFF) studio catalog packshot from the product's shelf crop
+    using Gemini native image generation, uploads it to public Supabase CDN, and selects it.
+    """
+    import httpx as _httpx
+
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+    integ = load_user_integrations(user["id"])
+    settings = load_user_settings(user["id"])
+    api_key = integ.gemini_api_key or settings.gemini_api_key
+    if not api_key:
+        raise HTTPException(status_code=400, detail="Gemini API key not configured.")
+
+    # Load source crop bytes (from public CDN URL or local disk)
+    crop_bytes: Optional[bytes] = None
+    src_url = product.crop_url or product.studio_crop_url
+    if src_url.startswith("http"):
+        try:
+            r = _httpx.get(src_url, timeout=15.0, follow_redirects=True)
+            if r.status_code == 200:
+                crop_bytes = r.content
+        except Exception:
+            pass
+    elif src_url.startswith("/api/media/crops/"):
+        p = CROPS_DIR / Path(src_url).name
+        if p.is_file():
+            crop_bytes = p.read_bytes()
+
+    if not crop_bytes:
+        raise HTTPException(status_code=404, detail="Product crop image unavailable.")
+
+    png_bytes, err = generate_ai_white_studio_packshot(
+        crop_bytes=crop_bytes,
+        title=product.title,
+        brand=product.brand,
+        api_key=api_key,
+    )
+    if not png_bytes:
+        raise HTTPException(status_code=502, detail=f"AI Studio Packshot generation failed: {err}")
+
+    fname = f"{scan.id}_{product.id}_ai_studio_{uuid.uuid4().hex[:4]}.png"
+    cdn_url = upload_public_crop_bytes(fname, png_bytes, "image/png")
+    product.studio_crop_url = cdn_url
+    product.selected_image_mode = "studio"
     save_user_scan(user["id"], scan)
     return product
 

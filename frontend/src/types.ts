@@ -33,6 +33,7 @@ export interface CreditLedgerEntry {
 export interface WalletStatus {
   credits_balance: number;
   plan_name: string;
+  is_unlimited?: boolean;
   plans: PricingPlan[];
   ledger: CreditLedgerEntry[];
   live_checkout_configured: boolean;
@@ -96,6 +97,12 @@ export interface ProductItem {
   shelf_currency: string;
   sell_price: number;
   sell_currency: string;
+  market_price?: number | null;
+  market_price_low?: number | null;
+  market_price_high?: number | null;
+  market_currency?: string;
+  market_source?: string;
+  web_match_score?: number;
   facing_count: number;
   shelf_row: number;
   bbox: BoundingBox;

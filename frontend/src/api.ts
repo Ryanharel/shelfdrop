@@ -238,9 +238,23 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  enrichAll: (scanId: string, limit = 15) =>
-    req<ScanRecord>(`/api/scans/${scanId}/enrich-all?limit=${limit}`, {
+  enrichAll: (scanId: string, limit = 30, lang = "en") =>
+    req<ScanRecord>(`/api/scans/${scanId}/enrich-all?limit=${limit}&lang=${encodeURIComponent(lang)}`, {
       method: "POST",
+    }),
+
+  priceScanByMarket: (scanId: string, offsetPercent = -5, roundingMode?: RoundingMode) =>
+    req<ScanRecord>(`/api/scans/${scanId}/price-by-market`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ offset_percent: offsetPercent, rounding_mode: roundingMode }),
+    }),
+
+  priceMasterByMarket: (offsetPercent = -5, roundingMode?: RoundingMode) =>
+    req<ScanRecord>("/api/catalog/price-by-market", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ offset_percent: offsetPercent, rounding_mode: roundingMode }),
     }),
 
   updateProduct: (productId: string, payload: Partial<ProductItem>) =>
@@ -255,11 +269,16 @@ export const api = {
       method: "DELETE",
     }),
 
-  enrichProduct: (productId: string, query?: string) =>
+  enrichProduct: (productId: string, query?: string, lang = "en") =>
     req<ProductItem>(`/api/products/${productId}/enrich`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: query || null }),
+      body: JSON.stringify({ query: query || null, lang }),
+    }),
+
+  generateStudioPackshot: (productId: string) =>
+    req<ProductItem>(`/api/products/${productId}/studio-packshot`, {
+      method: "POST",
     }),
 
   exportUrl: (scanId: string, fmt: "shopify" | "woocommerce" | "excel") =>

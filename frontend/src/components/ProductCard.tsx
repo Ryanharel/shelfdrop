@@ -10,6 +10,8 @@ import {
   Search,
   Sparkles,
   Trash2,
+  TrendingUp,
+  Wand2,
 } from "lucide-react";
 import { formatMoney, getActiveProductImage } from "../api";
 import { useI18n } from "../i18n";
@@ -20,29 +22,52 @@ interface Props {
   index: number;
   isHighlighted: boolean;
   isEnriching: boolean;
+  isGeneratingStudio?: boolean;
   onHover: (id: string | null) => void;
   onEdit: (product: ProductItem) => void;
   onEnrich: (product: ProductItem) => void;
+  onGenerateStudio?: (product: ProductItem) => void;
   onSwitchImageMode: (product: ProductItem, mode: ImageMode) => void;
   onTogglePublish: (product: ProductItem) => void;
   onDelete: (product: ProductItem) => void;
   onOpenSharePage: (product: ProductItem) => void;
 }
 
+const CARD_COPY = {
+  en: {
+    verifiedWeb: "Web Packshot",
+    onlineAvg: "Online avg",
+    aiStudioTip: "Generate AI clean white studio photo",
+  },
+  th: {
+    verifiedWeb: "ภาพจริงจากเว็บ",
+    onlineAvg: "ราคาตลาดออนไลน์",
+    aiStudioTip: "สร้างภาพสตูดิโอพื้นหลังขาวด้วย AI",
+  },
+  he: {
+    verifiedWeb: "תמונת קטלוג מהרשת",
+    onlineAvg: "ממוצע ברשת",
+    aiStudioTip: "צור תמונת סטודיו על רקע לבן נקי (AI)",
+  },
+} as const;
+
 export const ProductCard: React.FC<Props> = ({
   product,
   index,
   isHighlighted,
   isEnriching,
+  isGeneratingStudio = false,
   onHover,
   onEdit,
   onEnrich,
+  onGenerateStudio,
   onSwitchImageMode,
   onTogglePublish,
   onDelete,
   onOpenSharePage,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const c = CARD_COPY[lang];
   const activeImg = getActiveProductImage(product);
 
   return (
@@ -66,13 +91,19 @@ export const ProductCard: React.FC<Props> = ({
           }}
         />
 
-        <div className="absolute top-2.5 start-2.5 flex items-center gap-1.5">
+        <div className="absolute top-2.5 start-2.5 flex flex-wrap items-center gap-1">
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-900/80 text-white backdrop-blur-sm">
             #{index + 1}
           </span>
           {product.facing_count > 1 && (
             <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white shadow-sm flex items-center gap-0.5">
               <Layers className="w-3 h-3" />×{product.facing_count}
+            </span>
+          )}
+          {product.selected_image_mode === "web" && product.web_image_url && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600/90 text-white shadow-sm flex items-center gap-0.5">
+              <Globe className="w-2.5 h-2.5" />
+              {c.verifiedWeb}
             </span>
           )}
         </div>
@@ -162,19 +193,46 @@ export const ProductCard: React.FC<Props> = ({
           </p>
         )}
 
-        <div className="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 mt-auto">
-          <div>
-            <div className="text-[10px] text-slate-400">{t.shelfPriceLbl}</div>
-            <div className="text-xs font-semibold text-slate-600">
-              {formatMoney(product.shelf_price, product.shelf_currency)}
+        {product.highlights && product.highlights.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {product.highlights.slice(0, 2).map((h, i) => (
+              <span
+                key={i}
+                className="text-[10px] px-2 py-0.5 rounded-md bg-indigo-50/70 text-indigo-700 font-medium line-clamp-1 max-w-full"
+              >
+                ✓ {h}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="bg-slate-50 rounded-xl px-3 py-2 mt-auto space-y-1.5">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-[10px] text-slate-400">{t.shelfPriceLbl}</div>
+              <div className="text-xs font-semibold text-slate-600">
+                {formatMoney(product.shelf_price, product.shelf_currency)}
+              </div>
+            </div>
+            <div className="text-end">
+              <div className="text-[10px] text-emerald-600 font-medium">{t.sellPriceLbl}</div>
+              <div className="text-base font-extrabold text-slate-900">
+                {formatMoney(product.sell_price, product.sell_currency)}
+              </div>
             </div>
           </div>
-          <div className="text-end">
-            <div className="text-[10px] text-emerald-600 font-medium">{t.sellPriceLbl}</div>
-            <div className="text-base font-extrabold text-slate-900">
-              {formatMoney(product.sell_price, product.sell_currency)}
+
+          {product.market_price != null && product.market_price > 0 && (
+            <div className="pt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[10px]">
+              <span className="text-indigo-700 font-bold flex items-center gap-1">
+                <TrendingUp className="w-3 h-3" />
+                {c.onlineAvg}: {formatMoney(product.market_price, product.market_currency || "USD")}
+              </span>
+              {product.market_source && (
+                <span className="text-slate-400 truncate max-w-[115px]">{product.market_source}</span>
+              )}
             </div>
-          </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
@@ -195,6 +253,22 @@ export const ProductCard: React.FC<Props> = ({
             )}
             <span>{product.enriched ? t.enrichedBtn : t.searchWebBtn}</span>
           </button>
+
+          {onGenerateStudio && (
+            <button
+              type="button"
+              disabled={isGeneratingStudio}
+              onClick={() => onGenerateStudio(product)}
+              title={c.aiStudioTip}
+              className="p-1.5 rounded-lg border border-fuchsia-200 bg-fuchsia-50/70 text-fuchsia-700 hover:bg-fuchsia-100 transition disabled:opacity-60"
+            >
+              {isGeneratingStudio ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Wand2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"

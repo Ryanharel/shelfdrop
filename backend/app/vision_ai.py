@@ -584,3 +584,67 @@ Return STRICT JSON only:
     except Exception as exc:
         logger.warning("Gemini native shelf detection failed: %s", exc)
         return None, orig_w, orig_h, str(exc)
+
+
+def generate_ai_white_studio_packshot(
+    crop_bytes: bytes,
+    title: str,
+    brand: str,
+    api_key: str,
+) -> Tuple[Optional[bytes], Optional[str]]:
+    """
+    Uses Gemini native image generation (`gemini-3.1-flash-lite-image` / `gemini-2.5-flash-image`)
+    to extract the exact product from a shelf crop onto a pure #FFFFFF e-commerce studio background,
+    preserving the original bottle/box shape, colors, logo, and label text faithfully.
+    """
+    if not api_key:
+        return None, "Missing GEMINI_API_KEY"
+    if not crop_bytes:
+        return None, "Missing product crop image"
+
+    from google.genai import types
+
+    client = _make_genai_client(api_key, timeout_ms=45000)
+    prompt = (
+        f"Create a clean professional e-commerce studio packshot of this exact retail product: "
+        f"{brand} {title}. Remove the retail shelf, neighboring items, price tags, and background completely. "
+        f"Place the single product upright, straight, centered on a pure solid white (#FFFFFF) background "
+        f"with soft studio lighting and a subtle natural floor shadow. Keep the exact packaging shape, "
+        f"colors, brand logo, and label graphics faithful to the input photo. No extra text or watermarks."
+    )
+
+    last_err = "Image generation failed"
+    for model_name in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image", "gemini-3.1-flash-image"):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=[
+                    types.Part.from_bytes(data=crop_bytes, mime_type="image/jpeg"),
+                    prompt,
+                ],
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    temperature=0.2,
+                ),
+            )
+            candidates = getattr(resp, "candidates", None) or []
+            for cand in candidates:
+                parts = getattr(getattr(cand, "content", None), "parts", None) or []
+                for part in parts:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        raw = inline.data
+                        if isinstance(raw, str):
+                            import base64
+                            raw = base64.b64decode(raw)
+                        # Normalize cleanly to crisp 800x800 PNG
+                        im = Image.open(io.BytesIO(raw)).convert("RGB")
+                        im.thumbnail((800, 800), Image.Resampling.LANCZOS)
+                        out_buf = io.BytesIO()
+                        im.save(out_buf, format="PNG")
+                        return out_buf.getvalue(), None
+        except Exception as exc:
+            last_err = str(exc)
+            logger.warning("Studio packshot model %s failed: %s", model_name, last_err[:160])
+            continue
+    return None, last_err

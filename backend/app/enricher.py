@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import statistics
 from typing import List, Optional, Tuple
 from urllib.parse import quote_plus
 
@@ -19,6 +20,168 @@ CATEGORY_SEARCH_HINTS = {
     "גילוח לגבר": "shaving grooming",
     "אבקות וטיפוח גוף": "body powder",
 }
+
+FORM_FACTOR_GROUPS = [
+    ("spray", {"spray", "aerosol", "mist", "body spray"}),
+    ("rollon", {"roll-on", "roll on", "rollon", "roller"}),
+    ("stick", {"stick", "balm"}),
+    ("foam", {"foam", "cleanser", "face wash", "facial wash", "scrub"}),
+    ("serum", {"serum", "ampoule", "essence", "concentrate"}),
+    ("mask", {"mask", "sheet mask", "pad", "patch"}),
+    ("powder", {"powder", "talc", "cooling powder", "loose powder"}),
+    ("wax", {"wax", "pomade", "clay", "gel"}),
+    ("foundation", {"foundation", "bb cream", "cc cream", "cushion", "concealer"}),
+    ("sunscreen", {"sunscreen", "sunblock", "uv", "spf"}),
+    ("razor", {"razor", "blade", "shaver", "mach3"}),
+]
+
+TRUSTED_PACKSHOT_DOMAINS = (
+    "amazon.",
+    "media-amazon.",
+    "m.media-amazon.",
+    "shopee.",
+    "susercontent.",
+    "lazada.",
+    "alicdn.",
+    "watsons.",
+    "boots.",
+    "walmartimages.",
+    "target.",
+    "nivea.",
+    "garnier.",
+    "loreal",
+    "unilever",
+    "srichand",
+    "mediheal",
+    "rojukiss",
+    "maybelline",
+    "gstatic.com",
+    "googleusercontent.com",
+)
+
+STOP_WORDS = {
+    "the", "and", "for", "with", "men", "women", "new", "pack", "pcs", "pc", "set",
+    "original", "authentic", "official", "product", "buy", "online", "sale", "free",
+    "shipping", "best", "price", "shop", "store", "size", "formula", "care",
+}
+
+
+def _tokenize(text: str) -> List[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(t) >= 2]
+
+
+def _extract_sizes(text: str) -> set[str]:
+    return {
+        m.group(0).replace(" ", "")
+        for m in re.finditer(r"\b\d+(?:\.\d+)?\s*(?:ml|g|mg|oz|l|spf\d+)\b", (text or "").lower())
+    }
+
+
+def _detect_form_factors(text: str) -> set[str]:
+    low = (text or "").lower()
+    found = set()
+    for name, kws in FORM_FACTOR_GROUPS:
+        if any(k in low for k in kws):
+            found.add(name)
+    return found
+
+
+def _parse_currency_and_price(raw_price: str, extracted: Optional[float] = None) -> Tuple[Optional[float], str]:
+    txt = (raw_price or "").strip()
+    currency = "USD"
+    if "฿" in txt or "THB" in txt.upper():
+        currency = "THB"
+    elif "₪" in txt or "ILS" in txt.upper():
+        currency = "ILS"
+    elif "€" in txt or "EUR" in txt.upper():
+        currency = "EUR"
+    elif "£" in txt or "GBP" in txt.upper():
+        currency = "GBP"
+    elif "$" in txt or "USD" in txt.upper():
+        currency = "USD"
+
+    if extracted is not None:
+        try:
+            v = float(extracted)
+            if v > 0:
+                return round(v, 2), currency
+        except Exception:
+            pass
+    m = re.search(r"(\d{1,5}(?:[.,]\d{1,2})?)", txt.replace(",", ""))
+    if m:
+        try:
+            v = float(m.group(1))
+            if v > 0:
+                return round(v, 2), currency
+        except Exception:
+            pass
+    return None, currency
+
+
+def _score_product_match(product: ProductItem, candidate_title: str, image_url: str = "") -> float:
+    """
+    Scores how accurately a web search result matches the EXACT product on the shelf (0.0 .. 1.0).
+    Strictly checks brand presence, variant/product tokens, size/volume, and form-factor consistency
+    so a 'Nivea Men Cool Kick Spray' never gets a 'Nivea Roll-On' photo!
+    """
+    cand_low = (candidate_title or "").lower()
+    if not cand_low:
+        return 0.0
+
+    brand_tokens = [t for t in _tokenize(product.brand) if t not in {"men", "for", "the"}]
+    title_tokens = [
+        t for t in _tokenize(f"{product.title} {product.variant}")
+        if t not in STOP_WORDS and t not in brand_tokens
+    ]
+    cand_tokens = set(_tokenize(candidate_title))
+
+    score = 0.0
+
+    # 1. Brand check (strictest filter — wrong brand gets heavy penalty)
+    if brand_tokens:
+        brand_hits = sum(1 for bt in brand_tokens if bt in cand_tokens or bt in cand_low)
+        brand_ratio = brand_hits / float(len(brand_tokens))
+        if brand_ratio == 0:
+            return 0.05  # Almost certainly wrong product!
+        score += 0.35 * brand_ratio
+    else:
+        score += 0.15
+
+    # 2. Core product & variant token overlap
+    if title_tokens:
+        unique_t = list(dict.fromkeys(title_tokens))
+        hits = sum(1 for tk in unique_t if tk in cand_tokens or (len(tk) >= 4 and tk in cand_low))
+        overlap = hits / float(max(1, min(len(unique_t), 6)))
+        score += 0.45 * min(1.0, overlap)
+    else:
+        score += 0.15
+
+    # 3. Exact size / SPF match bonus
+    prod_sizes = _extract_sizes(f"{product.title} {product.variant} {product.specs}")
+    cand_sizes = _extract_sizes(candidate_title)
+    if prod_sizes and cand_sizes:
+        if prod_sizes & cand_sizes:
+            score += 0.12
+        else:
+            score -= 0.06
+
+    # 4. Form-factor consistency (e.g. Spray vs Roll-On vs Powder)
+    prod_forms = _detect_form_factors(f"{product.title} {product.variant} {product.specs}")
+    cand_forms = _detect_form_factors(candidate_title)
+    if prod_forms and cand_forms:
+        if prod_forms & cand_forms:
+            score += 0.10
+        else:
+            score -= 0.30
+
+    # 5. Trusted clean retail packshot CDN bonus
+    img_low = (image_url or "").lower()
+    if img_low and any(dom in img_low for dom in TRUSTED_PACKSHOT_DOMAINS):
+        score += 0.06
+    if any(bad in img_low for bad in ("logo", "banner", "icon", "avatar", "placeholder", ".svg")):
+        score -= 0.45
+
+    return round(max(0.0, min(1.0, score)), 3)
 
 
 def _build_search_query(product: ProductItem) -> str:
@@ -38,63 +201,127 @@ def _build_search_query(product: ProductItem) -> str:
     return query
 
 
-def _search_serpapi(query: str, api_key: str) -> Tuple[Optional[dict], List[WebMatch], List[str]]:
+def _search_serpapi(
+    product: ProductItem,
+    query: str,
+    api_key: str,
+) -> Tuple[Optional[dict], List[Tuple[float, WebMatch]], List[Tuple[float, str]], List[Tuple[float, str]]]:
     """
-    Layer 1 (Pro): SerpAPI Google Shopping + Google Images packshot lookup.
-    Pulls clean studio white-background packshots, official titles, and retail links.
+    Layer 1 (Pro): SerpAPI Google Shopping + Google Images High-Res Packshot Lookup.
+    Returns:
+      - best_meta (title, image_url, score)
+      - scored WebMatches [(score, WebMatch)]
+      - scored Images [(score, image_url)]
+      - verified online prices [(price_float, currency)]
     """
     if not api_key or not query:
-        return None, [], []
-    matches: List[WebMatch] = []
-    images: List[str] = []
+        return None, [], [], []
+
+    scored_matches: List[Tuple[float, WebMatch]] = []
+    scored_images: List[Tuple[float, str]] = []
+    verified_prices: List[Tuple[float, str]] = []
     best_meta: Optional[dict] = None
+
     try:
         with httpx.Client(timeout=10.0) as client:
-            # Google Shopping returns clean retail catalog cards + packshot thumbnails
+            # 1A: Google Shopping (exact products + live market prices + clean thumbnails)
             r = client.get(
                 "https://serpapi.com/search.json",
                 params={
                     "engine": "google_shopping",
                     "q": query,
                     "api_key": api_key,
-                    "num": 5,
+                    "num": 8,
                 },
             )
             if r.status_code == 200:
                 data = r.json()
-                for item in (data.get("shopping_results") or [])[:5]:
+                for item in (data.get("shopping_results") or [])[:8]:
                     title = (item.get("title") or "").strip()
                     link = (item.get("product_link") or item.get("link") or "").strip()
                     thumb = (item.get("thumbnail") or "").strip()
                     source = (item.get("source") or "Google Shopping").strip()
                     price_str = (item.get("price") or "").strip()
-                    if thumb.startswith("http") and thumb not in images:
-                        images.append(thumb)
+                    rating = item.get("rating")
+                    reviews = item.get("reviews")
+
+                    score = _score_product_match(product, title, thumb)
+                    if score < 0.25:
+                        continue
+
+                    p_val, p_cur = _parse_currency_and_price(price_str, item.get("extracted_price"))
+                    if p_val is not None and score >= 0.35:
+                        verified_prices.append((p_val, p_cur))
+
+                    if thumb.startswith("http"):
+                        scored_images.append((score + 0.04, thumb))
+
                     if title and link:
-                        matches.append(
-                            WebMatch(
-                                title=title,
-                                url=link,
-                                snippet=f"{source}" + (f" | מחיר ברשת: {price_str}" if price_str else ""),
-                                image_url=thumb or None,
-                                source="Google Shopping (SerpAPI)",
+                        snip_parts = [source]
+                        if price_str:
+                            snip_parts.append(price_str)
+                        if rating:
+                            snip_parts.append(f"★{rating}" + (f" ({reviews})" if reviews else ""))
+                        scored_matches.append(
+                            (
+                                score,
+                                WebMatch(
+                                    title=title,
+                                    url=link,
+                                    snippet=" · ".join(snip_parts),
+                                    image_url=thumb or None,
+                                    source="Google Shopping",
+                                ),
                             )
                         )
-                        if best_meta is None:
-                            best_meta = {"title": title, "image_url": thumb or None}
+                        if best_meta is None or score > best_meta["score"]:
+                            best_meta = {"title": title, "image_url": thumb or None, "score": score}
+
+            # 1B: High-Res Packshots via SerpAPI Google Images (only if top match needs sharper full-size packshots)
+            if len(scored_images) < 3:
+                r_img = client.get(
+                    "https://serpapi.com/search.json",
+                    params={
+                        "engine": "google_images",
+                        "q": f"{query} product packshot",
+                        "api_key": api_key,
+                        "num": 6,
+                    },
+                )
+                if r_img.status_code == 200:
+                    for im in (r_img.json().get("images_results") or [])[:6]:
+                        orig = (im.get("original") or im.get("thumbnail") or "").strip()
+                        im_title = (im.get("title") or "").strip()
+                        ow = int(im.get("original_width") or 0)
+                        oh = int(im.get("original_height") or 0)
+                        if not orig.startswith("http"):
+                            continue
+                        if ow > 0 and (ow < 260 or oh < 260):
+                            continue
+                        sc = _score_product_match(product, im_title or query, orig)
+                        if sc >= 0.32:
+                            # Prefer crisp high-res original packshots slightly above small shopping thumbs
+                            hi_bonus = 0.08 if ow >= 500 else 0.02
+                            scored_images.append((min(1.0, sc + hi_bonus), orig))
     except Exception as exc:
         logger.debug("SerpAPI lookup failed for %r: %s", query, exc)
-    return best_meta, matches, images
+
+    return best_meta, scored_matches, scored_images, verified_prices
 
 
-def _search_google_cse(query: str, api_key: str, cx: str) -> Tuple[List[WebMatch], List[str]]:
+def _search_google_cse(
+    product: ProductItem,
+    query: str,
+    api_key: str,
+    cx: str,
+) -> Tuple[List[Tuple[float, WebMatch]], List[Tuple[float, str]]]:
     """
     Layer 2 (Pro): Official Google Custom Search JSON API (Image + Web).
     """
     if not api_key or not cx or not query:
         return [], []
-    matches: List[WebMatch] = []
-    images: List[str] = []
+    matches: List[Tuple[float, WebMatch]] = []
+    images: List[Tuple[float, str]] = []
     try:
         with httpx.Client(timeout=8.0) as client:
             r_img = client.get(
@@ -104,8 +331,10 @@ def _search_google_cse(query: str, api_key: str, cx: str) -> Tuple[List[WebMatch
             if r_img.status_code == 200:
                 for it in r_img.json().get("items") or []:
                     link = (it.get("link") or "").strip()
-                    if link.startswith("http") and link not in images:
-                        images.append(link)
+                    title = (it.get("title") or "").strip()
+                    sc = _score_product_match(product, title, link)
+                    if link.startswith("http") and sc >= 0.30:
+                        images.append((sc, link))
 
             r_web = client.get(
                 "https://www.googleapis.com/customsearch/v1",
@@ -116,29 +345,33 @@ def _search_google_cse(query: str, api_key: str, cx: str) -> Tuple[List[WebMatch
                     title = (it.get("title") or "").strip()
                     link = (it.get("link") or "").strip()
                     snippet = (it.get("snippet") or "").strip()
-                    if title and link:
-                        matches.append(WebMatch(title=title, url=link, snippet=snippet[:220], source="Google Search"))
+                    sc = _score_product_match(product, title)
+                    if title and link and sc >= 0.25:
+                        matches.append((sc, WebMatch(title=title, url=link, snippet=snippet[:220], source="Google Search")))
     except Exception as exc:
         logger.debug("Google CSE lookup failed for %r: %s", query, exc)
     return matches, images
 
 
-def _search_open_beauty_facts(query: str) -> Tuple[Optional[dict], List[WebMatch], List[str]]:
+def _search_open_beauty_facts(
+    product: ProductItem,
+    query: str,
+) -> Tuple[Optional[dict], List[Tuple[float, WebMatch]], List[Tuple[float, str]]]:
     """
-    Layer 3 (Free structured catalog): Open Beauty Facts API — EAN barcodes, brands, sizes & packshots.
+    Layer 3 (Free structured catalog): Open Beauty Facts API — EAN barcodes, brands, sizes, ingredients & packshots.
     """
     if not query or len(query) < 3:
         return None, [], []
     url = (
         "https://world.openbeautyfacts.org/cgi/search.pl"
-        f"?search_terms={quote_plus(query)}&search_simple=1&action=process&json=1&page_size=4"
+        f"?search_terms={quote_plus(query)}&search_simple=1&action=process&json=1&page_size=5"
     )
-    matches: List[WebMatch] = []
-    images: List[str] = []
+    matches: List[Tuple[float, WebMatch]] = []
+    images: List[Tuple[float, str]] = []
     best_meta: Optional[dict] = None
     try:
         with httpx.Client(timeout=6.0, follow_redirects=True) as client:
-            resp = client.get(url, headers={"User-Agent": "ShelfDropCatalog/2.0"})
+            resp = client.get(url, headers={"User-Agent": "ShelfDropCatalog/4.0"})
             if resp.status_code != 200:
                 return None, [], []
             data = resp.json()
@@ -154,48 +387,61 @@ def _search_open_beauty_facts(query: str) -> Tuple[Optional[dict], List[WebMatch
                     if brands and brands.lower() not in pname.lower()
                     else (pname or brands)
                 )
-                if img and img.startswith("http") and img not in images:
-                    images.append(img)
+                sc = _score_product_match(product, full_title, img or "")
+                if sc < 0.28:
+                    continue
+
+                if img and img.startswith("http"):
+                    images.append((sc, img))
                 page_url = f"https://world.openbeautyfacts.org/product/{code}" if code else "https://world.openbeautyfacts.org"
                 qty = (p.get("quantity") or "").strip()
                 snippet_parts = []
                 if brands:
-                    snippet_parts.append(f"מותג: {brands}")
+                    snippet_parts.append(f"Brand: {brands}")
                 if qty:
-                    snippet_parts.append(f"תכולה: {qty}")
+                    snippet_parts.append(f"Size: {qty}")
                 if code:
-                    snippet_parts.append(f"ברקוד: {code}")
-                snippet = " | ".join(snippet_parts)
+                    snippet_parts.append(f"EAN: {code}")
+                snippet = " · ".join(snippet_parts)
                 matches.append(
-                    WebMatch(
-                        title=full_title,
-                        url=page_url,
-                        snippet=snippet,
-                        image_url=img,
-                        source="OpenBeautyFacts",
+                    (
+                        sc,
+                        WebMatch(
+                            title=full_title,
+                            url=page_url,
+                            snippet=snippet,
+                            image_url=img,
+                            source="OpenBeautyFacts",
+                        ),
                     )
                 )
-                if best_meta is None:
+                if best_meta is None or sc > best_meta["score"]:
                     best_meta = {
                         "title": full_title,
                         "brand": brands.split(",")[0].strip() if brands else "",
                         "variant": qty,
                         "barcode": code or None,
                         "image_url": img,
+                        "ingredients": (p.get("ingredients_text") or "").strip()[:180],
+                        "score": sc,
                     }
     except Exception as exc:
         logger.debug("OpenBeautyFacts lookup failed for %r: %s", query, exc)
     return best_meta, matches, images
 
 
-def _search_duckduckgo(query: str, category_hint: str = "") -> Tuple[List[WebMatch], List[str]]:
+def _search_duckduckgo(
+    product: ProductItem,
+    query: str,
+    category_hint: str = "",
+) -> Tuple[List[Tuple[float, WebMatch]], List[Tuple[float, str]]]:
     """
-    Layer 4 (Free web & packshot fallback): DuckDuckGo search with category context to stay on-topic.
+    Layer 4 (Free web & packshot fallback): DuckDuckGo search strictly filtered by exact product score.
     """
     if not query or len(query) < 3:
         return [], []
-    matches: List[WebMatch] = []
-    images: List[str] = []
+    matches: List[Tuple[float, WebMatch]] = []
+    images: List[Tuple[float, str]] = []
     ctx_query = f"{query} {category_hint}".strip()
     try:
         from ddgs import DDGS
@@ -207,8 +453,9 @@ def _search_duckduckgo(query: str, category_hint: str = "") -> Tuple[List[WebMat
                     title = (r.get("title") or "").strip()
                     href = (r.get("href") or r.get("link") or "").strip()
                     body = (r.get("body") or r.get("snippet") or "").strip()
-                    if title and href:
-                        matches.append(WebMatch(title=title, url=href, snippet=body[:220], source="DuckDuckGo"))
+                    sc = _score_product_match(product, title)
+                    if title and href and sc >= 0.28:
+                        matches.append((sc, WebMatch(title=title, url=href, snippet=body[:220], source="DuckDuckGo")))
             except Exception as exc:
                 logger.debug("DDG text search error for %r: %s", query, exc)
 
@@ -216,11 +463,13 @@ def _search_duckduckgo(query: str, category_hint: str = "") -> Tuple[List[WebMat
                 img_res = list(ddgs.images(f"{ctx_query} official packshot", max_results=6))
                 for im in img_res:
                     img_url = (im.get("image") or "").strip()
+                    im_title = (im.get("title") or "").strip()
                     w = int(im.get("width") or 0)
                     h = int(im.get("height") or 0)
-                    if img_url.startswith("http") and (w == 0 or (w >= 240 and h >= 240)):
-                        if img_url not in images:
-                            images.append(img_url)
+                    if img_url.startswith("http") and (w == 0 or (w >= 260 and h >= 260)):
+                        sc = _score_product_match(product, im_title or query, img_url)
+                        if sc >= 0.34:
+                            images.append((sc, img_url))
             except Exception as exc:
                 logger.debug("DDG image search error for %r: %s", query, exc)
     except Exception as exc:
@@ -262,7 +511,6 @@ def generate_social_caption(product: ProductItem, lang: str = "en") -> str:
             f"{' '.join(tags)}"
         )
 
-    # Default English (US)
     p_txt = f"for just {price_str}!" if price_str else "at a special price!"
     tags = ["#Skincare", "#BeautyFinds", "#ShopNow", "#TikTokMadeMeBuyIt"]
     if brand_tag:
@@ -283,56 +531,88 @@ def enrich_product_from_web(
     lang: str = "en",
 ) -> ProductItem:
     """
-    4-Layer Professional Catalog Enrichment Engine:
-      1) SerpAPI Google Shopping (if user configured SerpAPI key)
-      2) Google Custom Search API (if user configured Google CSE)
-      3) Open Beauty Facts (structured cosmetics/personal-care catalog & barcodes)
-      4) Context-filtered DuckDuckGo packshot + web specs
+    4-Layer Exact-Product Web Matching, Official Packshot & Market Price Engine:
+      1) SerpAPI Google Shopping + Google Images (verified exact match + live online market prices!)
+      2) Google Custom Search API (if configured)
+      3) Open Beauty Facts (EAN barcodes, exact volume/variant, official front packshot)
+      4) Context-filtered DuckDuckGo (strictly scored so wrong variants are rejected)
+    Automatically selects the highest-scoring EXACT same-product photo from the web and pairs it
+    with the AI-authored professional e-commerce product profile.
     """
     query = (custom_query or _build_search_query(product)).strip()
     if not query:
-        product.social_caption = product.social_caption or generate_social_caption(product)
+        product.social_caption = product.social_caption or generate_social_caption(product, lang=lang)
         return product
 
-    hint = CATEGORY_SEARCH_HINTS.get(product.category, "cosmetics personal care")
+    hint = CATEGORY_SEARCH_HINTS.get(product.category, "")
     sources_used: List[str] = []
-    all_matches: List[WebMatch] = []
-    all_images: List[str] = []
+    scored_matches: List[Tuple[float, WebMatch]] = []
+    scored_images: List[Tuple[float, str]] = []
+    verified_prices: List[Tuple[float, str]] = []
 
     serp_meta = None
     if integrations and integrations.serpapi_api_key:
-        serp_meta, sm, si = _search_serpapi(f"{query} {hint}", integrations.serpapi_api_key)
+        serp_meta, sm, si, sp = _search_serpapi(product, query, integrations.serpapi_api_key)
         if sm or si:
-            sources_used.append("SerpAPI")
-            all_matches.extend(sm)
-            all_images.extend(si)
+            sources_used.append("Google Shopping")
+            scored_matches.extend(sm)
+            scored_images.extend(si)
+            verified_prices.extend(sp)
 
     if integrations and integrations.google_cse_api_key and integrations.google_cse_cx:
-        gm, gi = _search_google_cse(f"{query} {hint}", integrations.google_cse_api_key, integrations.google_cse_cx)
+        gm, gi = _search_google_cse(product, query, integrations.google_cse_api_key, integrations.google_cse_cx)
         if gm or gi:
             sources_used.append("Google CSE")
-            all_matches.extend(gm)
-            all_images.extend(gi)
+            scored_matches.extend(gm)
+            scored_images.extend(gi)
 
-    obf_meta, obf_matches, obf_images = _search_open_beauty_facts(query)
+    obf_meta, obf_matches, obf_images = _search_open_beauty_facts(product, query)
     if obf_matches or obf_images:
         sources_used.append("OpenBeautyFacts")
-        all_matches.extend(obf_matches)
-        all_images.extend(obf_images)
+        scored_matches.extend(obf_matches)
+        scored_images.extend(obf_images)
 
-    # Always supplement with DuckDuckGo if we have fewer than 3 catalog images
-    if len(all_images) < 3:
-        ddg_matches, ddg_images = _search_duckduckgo(query, category_hint=hint)
+    # Supplement with DuckDuckGo only when fewer than 3 verified exact-product images exist
+    if len(scored_images) < 3:
+        ddg_matches, ddg_images = _search_duckduckgo(product, query, category_hint=hint)
         if ddg_matches or ddg_images:
             sources_used.append("DuckDuckGo")
-            all_matches.extend(ddg_matches)
-            all_images.extend(ddg_images)
+            scored_matches.extend(ddg_matches)
+            scored_images.extend(ddg_images)
+
+    # Rank all matches and images by exact-product score descending
+    scored_matches.sort(key=lambda x: x[0], reverse=True)
+    scored_images.sort(key=lambda x: x[0], reverse=True)
 
     dedup_images: List[str] = []
-    for u in all_images:
+    best_img_score = 0.0
+    for sc, u in scored_images:
         if u and u not in dedup_images:
+            if not dedup_images:
+                best_img_score = sc
             dedup_images.append(u)
 
+    dedup_matches: List[WebMatch] = []
+    seen_urls = set()
+    for _, m in scored_matches:
+        if m.url not in seen_urls:
+            seen_urls.add(m.url)
+            dedup_matches.append(m)
+
+    # Live Market Price Intelligence from Google Shopping
+    if verified_prices:
+        # Group by most frequent currency so we never mix USD and THB
+        currencies = [cur for _, cur in verified_prices]
+        dom_cur = max(set(currencies), key=currencies.count)
+        vals = sorted([v for v, cur in verified_prices if cur == dom_cur])
+        if vals:
+            product.market_price = round(float(statistics.median(vals)), 2)
+            product.market_price_low = round(float(vals[0]), 2)
+            product.market_price_high = round(float(vals[-1]), 2)
+            product.market_currency = dom_cur
+            product.market_source = f"Google Shopping ({len(vals)})"
+
+    # Merge verified structured metadata from OpenBeautyFacts / Google Shopping
     if obf_meta:
         if (not product.brand) and obf_meta.get("brand"):
             product.brand = obf_meta["brand"]
@@ -347,24 +627,41 @@ def enrich_product_from_web(
     if serp_meta and serp_meta.get("title") and (product.title.startswith("מוצר מדף") or len(product.title) < 8):
         product.title = serp_meta["title"]
 
+    # Ensure rich professional product profile is always populated
     if not product.description:
         if lang == "he":
-            product.description = f"{product.title} — מוצר מקורי איכותי בקטגוריית {product.category}, זמין להזמנה מיידית."
+            product.description = (
+                f"{product.title} — מוצר מקורי איכותי מבית {product.brand or 'המותג הרשמי'} "
+                f"בקטגוריית {product.category}, זמין למשלוח מהיר."
+            )
         elif lang == "th":
-            product.description = f"{product.title} — สินค้าของแท้ในหมวด {product.category} พร้อมจัดส่งทันที"
+            product.description = (
+                f"{product.title} — สินค้าของแท้จาก {product.brand or 'แบรนด์แท้'} "
+                f"ในหมวด {product.category} พร้อมจัดส่งทันที"
+            )
         else:
-            product.description = f"{product.title} — Authentic retail product in {product.category}, ready for fast shipping."
+            product.description = (
+                f"{product.title} — Authentic {product.brand or 'retail'} product in {product.category}, "
+                f"verified online and ready for fast delivery."
+            )
 
     if not product.short_summary:
         product.short_summary = product.description[:140]
 
-    if not product.specs and (product.brand or product.variant or product.barcode):
-        spec_parts = [x for x in [product.brand, product.variant, f"EAN: {product.barcode}" if product.barcode else ""] if x]
-        product.specs = " | ".join(spec_parts)
+    spec_parts = [s.strip() for s in (product.specs or "").split("|") if s.strip()]
+    if product.barcode and not any(product.barcode in s for s in spec_parts):
+        spec_parts.append(f"EAN: {product.barcode}")
+    if product.variant and not any(product.variant.lower() in s.lower() for s in spec_parts):
+        spec_parts.insert(0, product.variant)
+    if spec_parts:
+        product.specs = " | ".join(spec_parts[:4])
 
-    product.web_matches = all_matches[:8]
+    product.web_matches = dedup_matches[:8]
     product.web_image_candidates = dedup_images[:8]
-    if dedup_images and not product.web_image_url:
+    product.web_match_score = round(best_img_score, 3)
+
+    if dedup_images:
+        # Always upgrade web_image_url to the highest-scoring exact match
         product.web_image_url = dedup_images[0]
 
     prefer_web = (
@@ -372,7 +669,7 @@ def enrich_product_from_web(
         if integrations is not None
         else auto_select_web_image
     )
-    if prefer_web and product.web_image_url and (product.brand or serp_meta or obf_meta):
+    if prefer_web and product.web_image_url and best_img_score >= 0.30:
         product.selected_image_mode = "web"
 
     tag_set = set(product.tags)

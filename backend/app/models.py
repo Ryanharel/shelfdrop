@@ -59,6 +59,12 @@ class ProductItem(BaseModel):
     shelf_currency: str = "THB"
     sell_price: float = 0.0
     sell_currency: str = "ILS"
+    market_price: Optional[float] = None
+    market_price_low: Optional[float] = None
+    market_price_high: Optional[float] = None
+    market_currency: str = "USD"
+    market_source: str = ""
+    web_match_score: float = 0.0
     facing_count: int = 1
     shelf_row: int = 1
     bbox: BoundingBox
@@ -116,7 +122,7 @@ class AppSettings(BaseModel):
     default_rounding_mode: Literal["whole", "dot90", "exact"] = "dot90"
     detection_confidence: float = 0.10
     deduplicate_facings: bool = True
-    auto_enrich_limit: int = 20
+    auto_enrich_limit: int = 35
     auto_select_web_image: bool = True
     auto_delete_source_photo: bool = False
     store_name: str = "ShelfDrop Store"

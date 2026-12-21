@@ -240,8 +240,13 @@ export default function App() {
 
   const [scanning, setScanning] = useState(false);
   const [scanStageText, setScanStageText] = useState("");
+  const [batchJobs, setBatchJobs] = useState<
+    { name: string; status: "queued" | "scanning" | "done" | "err"; count?: number; error?: string }[]
+  >([]);
   const [enrichingAll, setEnrichingAll] = useState(false);
   const [enrichingIds, setEnrichingIds] = useState<Record<string, boolean>>({});
+  const [studioGenIds, setStudioGenIds] = useState<Record<string, boolean>>({});
+  const [applyingMarketPrice, setApplyingMarketPrice] = useState(false);
   const [publishingPlatform, setPublishingPlatform] = useState<string | null>(null);
   const [exportingFmt, setExportingFmt] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -412,48 +417,94 @@ export default function App() {
   };
 
   const handleUploadFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/i.test(f.name));
+    const files = Array.from(fileList).filter(
+      (f) => f.type.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/i.test(f.name)
+    );
     if (files.length === 0) return;
 
     setScanning(true);
     setStatusBanner(null);
-    let lastScan: ScanRecord | null = null;
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i];
-        setScanStageText(
-          files.length > 1
-            ? ux.scanningStageBatch(i + 1, files.length, f.name)
-            : ux.scanningStageSingle(f.name)
-        );
-        lastScan = await api.uploadShelf(f, true, lang);
-      }
+    setBatchJobs(files.map((f) => ({ name: f.name, status: "queued" })));
+    setScanStageText(
+      files.length > 1
+        ? ux.scanningStageBatch(1, files.length, files[0].name)
+        : ux.scanningStageSingle(files[0].name)
+    );
 
+    const CONCURRENCY = Math.min(3, files.length);
+    let nextIdx = 0;
+    let completedCount = 0;
+    let firstScanShown = false;
+    let lastCompletedScan: ScanRecord | null = null;
+    const errors: string[] = [];
+
+    const runWorker = async () => {
+      while (nextIdx < files.length) {
+        const idx = nextIdx++;
+        const f = files[idx];
+        setBatchJobs((prev) =>
+          prev.map((j, i) => (i === idx ? { ...j, status: "scanning" } : j))
+        );
+        try {
+          const scanned = await api.uploadShelf(f, true, lang);
+          lastCompletedScan = scanned;
+          completedCount += 1;
+          setBatchJobs((prev) =>
+            prev.map((j, i) =>
+              i === idx ? { ...j, status: "done", count: scanned.product_count } : j
+            )
+          );
+          setScanStageText(
+            files.length > 1
+              ? ux.scanningStageBatch(completedCount, files.length, f.name)
+              : ux.scanningStageSingle(f.name)
+          );
+          // Show first completed shelf immediately so seller can start reviewing while rest finish!
+          if (!firstScanShown) {
+            firstScanShown = true;
+            setActiveScan(scanned);
+            setIsMasterCatalog(false);
+            syncPricingDrafts(scanned);
+            setView("workspace");
+          }
+          refreshScanList().catch(() => {});
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Scan failed";
+          errors.push(`${f.name}: ${msg}`);
+          setBatchJobs((prev) =>
+            prev.map((j, i) => (i === idx ? { ...j, status: "err", error: msg } : j))
+          );
+        }
+      }
+    };
+
+    try {
+      await Promise.all(Array.from({ length: CONCURRENCY }, () => runWorker()));
       await refreshScanList();
-      if (files.length > 1) {
+      if (files.length > 1 && completedCount > 0) {
         const master = await api.getMasterCatalog();
         setActiveScan(master);
         setIsMasterCatalog(true);
         syncPricingDrafts(master);
         setView("workspace");
         setStatusBanner({
-          kind: "ok",
-          text: `Batch complete! ${files.length} shelf photos merged into your Master Catalog (${master.product_count} unique verified products).`,
+          kind: errors.length > 0 ? "err" : "ok",
+          text: `Batch complete (${completedCount}/${files.length} photos in parallel) — ${master.product_count} verified products in your Master Catalog.${
+            errors.length > 0 ? ` Failed: ${errors[0]}` : ""
+          }`,
         });
-      } else if (lastScan) {
-        setActiveScan(lastScan);
+      } else if (lastCompletedScan) {
+        setActiveScan(lastCompletedScan);
         setIsMasterCatalog(false);
-        syncPricingDrafts(lastScan);
+        syncPricingDrafts(lastCompletedScan);
         setView("workspace");
+      } else if (errors.length > 0) {
+        setStatusBanner({ kind: "err", text: errors[0] });
       }
-    } catch (err) {
-      setStatusBanner({
-        kind: "err",
-        text: err instanceof Error ? err.message : "Error scanning shelf photo",
-      });
     } finally {
       setScanning(false);
       setScanStageText("");
+      setTimeout(() => setBatchJobs([]), 2500);
     }
   };
 
@@ -499,7 +550,7 @@ export default function App() {
     if (!activeScan) return;
     setEnrichingAll(true);
     try {
-      const updated = await api.enrichAll(activeScan.id, 15);
+      const updated = await api.enrichAll(activeScan.id, 30, lang);
       setActiveScan(updated);
       setStatusBanner({
         kind: "ok",
@@ -507,6 +558,28 @@ export default function App() {
       });
     } finally {
       setEnrichingAll(false);
+    }
+  };
+
+  const handlePriceByMarket = async (offsetPercent = -5) => {
+    if (!activeScan) return;
+    setApplyingMarketPrice(true);
+    try {
+      const updated = isMasterCatalog
+        ? await api.priceMasterByMarket(offsetPercent, roundingDraft)
+        : await api.priceScanByMarket(activeScan.id, offsetPercent, roundingDraft);
+      setActiveScan(updated);
+      setStatusBanner({
+        kind: "ok",
+        text:
+          lang === "he"
+            ? `המחירים עודכנו אוטומטית ל-${Math.abs(offsetPercent)}% מתחת למחיר הממוצע ברשת (Google Shopping)!`
+            : lang === "th"
+            ? `ปรับราคาสินค้าให้ถูกกว่าคู่แข่งออนไลน์ ${Math.abs(offsetPercent)}% อัตโนมัติแล้ว!`
+            : `Prices updated to ${Math.abs(offsetPercent)}% below live Google Shopping market averages!`,
+      });
+    } finally {
+      setApplyingMarketPrice(false);
     }
   };
 
@@ -611,10 +684,34 @@ export default function App() {
   const handleEnrichSingle = async (product: ProductItem) => {
     setEnrichingIds((prev) => ({ ...prev, [product.id]: true }));
     try {
-      const updated = await api.enrichProduct(product.id);
+      const updated = await api.enrichProduct(product.id, undefined, lang);
       replaceProductInState(updated);
     } finally {
       setEnrichingIds((prev) => ({ ...prev, [product.id]: false }));
+    }
+  };
+
+  const handleGenerateStudioPackshot = async (product: ProductItem) => {
+    setStudioGenIds((prev) => ({ ...prev, [product.id]: true }));
+    try {
+      const updated = await api.generateStudioPackshot(product.id);
+      replaceProductInState(updated);
+      setStatusBanner({
+        kind: "ok",
+        text:
+          lang === "he"
+            ? `נוצרה תמונת סטודיו לבנה נקייה (AI) עבור ${product.title}!`
+            : lang === "th"
+            ? `สร้างภาพสตูดิโอพื้นหลังขาว AI สำหรับ ${product.title} เรียบร้อยแล้ว!`
+            : `Generated clean white-background AI Studio Packshot for ${product.title}!`,
+      });
+    } catch (err) {
+      setStatusBanner({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Failed to generate studio packshot",
+      });
+    } finally {
+      setStudioGenIds((prev) => ({ ...prev, [product.id]: false }));
     }
   };
 
@@ -1049,14 +1146,39 @@ export default function App() {
         </div>
 
         {scanning && (
-          <div className="p-6 rounded-3xl bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-              <Loader2 className="w-6 h-6 animate-spin" />
+          <div className="p-5 rounded-3xl bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg space-y-3">
+            <div className="flex items-center gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+                <Loader2 className="w-6 h-6 animate-spin" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-black text-base sm:text-lg">{ux.scanningTitle}</div>
+                <div className="text-xs sm:text-sm text-indigo-100 mt-0.5 truncate">{scanStageText}</div>
+              </div>
             </div>
-            <div>
-              <div className="font-black text-lg">{ux.scanningTitle}</div>
-              <div className="text-sm text-indigo-100 mt-0.5">{scanStageText}</div>
-            </div>
+            {batchJobs.length > 1 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {batchJobs.map((j, idx) => (
+                  <span
+                    key={`${j.name}-${idx}`}
+                    className={`text-[11px] px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1.5 ${
+                      j.status === "done"
+                        ? "bg-emerald-500/25 text-emerald-100 border border-emerald-300/30"
+                        : j.status === "err"
+                        ? "bg-rose-500/30 text-rose-100 border border-rose-300/30"
+                        : j.status === "scanning"
+                        ? "bg-white/20 text-white border border-white/30"
+                        : "bg-white/10 text-indigo-200"
+                    }`}
+                  >
+                    {j.status === "scanning" && <Loader2 className="w-3 h-3 animate-spin" />}
+                    {j.status === "done" && <CheckCircle2 className="w-3 h-3 text-emerald-300" />}
+                    <span className="max-w-[130px] truncate">{j.name}</span>
+                    {j.status === "done" && j.count !== undefined && <span>({j.count})</span>}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -1304,6 +1426,26 @@ export default function App() {
                   {applyingPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {t.applyAllBtn(activeScan.products.length)}
                 </button>
+
+                {activeScan.products.some((p) => p.market_price && p.market_price > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => handlePriceByMarket(-5)}
+                    disabled={applyingMarketPrice}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    {applyingMarketPrice ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5" />
+                    )}
+                    {lang === "he"
+                      ? "-5% מתחת למחיר השוק"
+                      : lang === "th"
+                      ? "ตั้งราคาต่ำกว่าตลาด -5%"
+                      : "Beat Online Market (-5%)"}
+                  </button>
+                )}
               </div>
             </section>
 
@@ -1569,9 +1711,11 @@ export default function App() {
                         index={idx}
                         isHighlighted={hoveredProductId === product.id}
                         isEnriching={Boolean(enrichingIds[product.id])}
+                        isGeneratingStudio={Boolean(studioGenIds[product.id])}
                         onHover={setHoveredProductId}
                         onEdit={setEditingProduct}
                         onEnrich={handleEnrichSingle}
+                        onGenerateStudio={handleGenerateStudioPackshot}
                         onSwitchImageMode={handleSwitchImageMode}
                         onTogglePublish={handleTogglePublish}
                         onDelete={handleDeleteProduct}

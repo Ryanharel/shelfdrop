@@ -163,6 +163,9 @@ def get_checkout_url_for_plan(plan_id: str, user_email: str) -> Optional[str]:
     if not base:
         return None
     sep = "&" if "?" in base else "?"
+    # Support both Stripe Payment Links (prefilled_email + client_reference_id) and Lemon Squeezy (checkout[email])
+    if "stripe.com" in base.lower():
+        return f"{base}{sep}prefilled_email={user_email}&client_reference_id={plan_id}"
     return f"{base}{sep}checkout[email]={user_email}"
 
 
@@ -203,3 +206,22 @@ def verify_lemonsqueezy_signature(raw_body: bytes, signature_header: str) -> boo
         return False
     digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(digest, signature_header.strip())
+
+
+def verify_stripe_signature(raw_body: bytes, sig_header: str) -> bool:
+    """Verifies Stripe Webhook HMAC-SHA256 signature (`t=...,v1=...`) without needing stripe SDK."""
+    secret = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    if not secret or not sig_header:
+        return False
+    parts = {}
+    for item in sig_header.split(","):
+        if "=" in item:
+            k, v = item.split("=", 1)
+            parts.setdefault(k.strip(), []).append(v.strip())
+    ts_list = parts.get("t") or []
+    v1_list = parts.get("v1") or []
+    if not ts_list or not v1_list:
+        return False
+    signed_payload = f"{ts_list[0]}.".encode("utf-8") + raw_body
+    expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, v1) for v1 in v1_list)
