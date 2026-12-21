@@ -171,6 +171,7 @@ def get_user_wallet(user_id: str) -> dict:
     return {
         "credits_balance": balance,
         "plan_name": plan_name,
+        "is_unlimited": plan_name == "unlimited",
         "plans": PRICING_PLANS,
         "ledger": ledger,
         "live_checkout_configured": any(
@@ -187,10 +188,11 @@ def add_credits(user_id: str, amount: int, reason: str, ref_id: str = "", new_pl
 def consume_credits(user_id: str, cost: int, reason: str, ref_id: str = "") -> tuple[bool, int]:
     """
     Atomically deducts `cost` credits if user has sufficient balance.
+    Users on the `unlimited` VIP/Premium plan are never charged and always succeed.
     Returns (success, remaining_balance).
     """
-    if cost <= 0:
-        w = get_user_wallet(user_id)
+    w = get_user_wallet(user_id)
+    if w.get("plan_name") == "unlimited" or cost <= 0:
         return True, w["credits_balance"]
     return db_consume_credits(user_id=user_id, cost=cost, reason=reason, ref_id=ref_id)
 

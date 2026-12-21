@@ -912,12 +912,25 @@ export default function App() {
                   setBillingShortfall(null);
                   setShowBilling(true);
                 }}
-                className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-black flex items-center gap-1.5 transition"
+                className={`px-3 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 transition ${
+                  wallet.plan_name === "unlimited"
+                    ? "border-violet-300 bg-gradient-to-r from-violet-50 to-fuchsia-50 hover:from-violet-100 hover:to-fuchsia-100 text-violet-900"
+                    : "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950"
+                }`}
                 title={t.walletTitle}
               >
-                <Coins className="w-4 h-4 text-amber-600" />
-                <span>{wallet.credits_balance}</span>
-                <span className="hidden sm:inline font-bold">{t.btnCredits}</span>
+                {wallet.plan_name === "unlimited" ? (
+                  <>
+                    <Sparkles className="w-4 h-4 text-violet-600" />
+                    <span>∞ PRO</span>
+                  </>
+                ) : (
+                  <>
+                    <Coins className="w-4 h-4 text-amber-600" />
+                    <span>{wallet.credits_balance}</span>
+                    <span className="hidden sm:inline font-bold">{t.btnCredits}</span>
+                  </>
+                )}
               </button>
             )}
 
@@ -1299,7 +1312,11 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="font-bold text-slate-600 flex items-center gap-1.5">
                   <Coins className="w-3.5 h-3.5 text-amber-600" />
-                  {activeScan.export_unlocked ? (
+                  {wallet?.plan_name === "unlimited" ? (
+                    <span className="text-violet-700 font-extrabold">
+                      ∞ Unlimited Premium — Free Exports & Publishing
+                    </span>
+                  ) : activeScan.export_unlocked ? (
                     <span className="text-emerald-700">{t.unlockedMsg}</span>
                   ) : (
                     <span>{t.costLine(activePublishedCount)}</span>
@@ -1663,7 +1680,7 @@ export default function App() {
             className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 font-black text-xs flex items-center gap-1"
           >
             <Coins className="w-4 h-4 text-amber-600" />
-            {wallet.credits_balance}
+            {wallet.plan_name === "unlimited" ? "∞ PRO" : wallet.credits_balance}
           </button>
         )}
       </div>

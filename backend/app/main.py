@@ -884,8 +884,9 @@ def api_publish_scan(
 
     # Step 1: Check balance BEFORE publishing (without deducting yet so failed API calls cost 0!)
     active_count = len([p for p in scan.products if p.published])
-    required_cost = 0 if scan.export_unlocked else max(1, active_count)
     wallet = get_user_wallet(user["id"])
+    is_unlimited = wallet.get("plan_name") == "unlimited"
+    required_cost = 0 if (scan.export_unlocked or is_unlimited) else max(1, active_count)
     if required_cost > 0 and wallet["credits_balance"] < required_cost:
         raise HTTPException(
             status_code=402,
@@ -1164,12 +1165,13 @@ def api_publish_master_catalog(
     master = build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
 
     locked_scans = [s for s in scans if not s.export_unlocked]
-    required_cost = (
-        max(1, sum(len([p for p in s.products if p.published]) for s in locked_scans))
-        if locked_scans
-        else 0
-    )
     wallet = get_user_wallet(user["id"])
+    is_unlimited = wallet.get("plan_name") == "unlimited"
+    required_cost = (
+        0
+        if (is_unlimited or not locked_scans)
+        else max(1, sum(len([p for p in s.products if p.published]) for s in locked_scans))
+    )
     if required_cost > 0 and wallet["credits_balance"] < required_cost:
         raise HTTPException(
             status_code=402,
