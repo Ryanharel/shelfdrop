@@ -17,3 +17,6 @@ __pycache__/
 *.pyc
 *.pt
 *.log
+
+.vercel
+.env*

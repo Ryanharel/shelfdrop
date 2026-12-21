@@ -1,0 +1,17 @@
+.env
+.env.*
+backend/.env
+backend/.env.*
+backend/data/shelfdrop.db
+backend/data/scans.json
+backend/data/settings.json
+backend/data/uploads
+backend/data/crops
+backend/.venv
+frontend/node_modules
+frontend/dist
+__pycache__
+*.pyc
+*.pt
+*.log
+.git
