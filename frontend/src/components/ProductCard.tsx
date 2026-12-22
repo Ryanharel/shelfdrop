@@ -122,7 +122,13 @@ export const ProductCard: React.FC<Props> = ({
           {product.selected_image_mode === "web" && product.web_image_url ? (
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-sm flex items-center gap-1">
               <Globe className="w-3 h-3" />
-              {c.verifiedWeb}
+              {product.enrichment_source?.includes("Google Lens")
+                ? lang === "he"
+                  ? "זיהוי Google Lens"
+                  : lang === "th"
+                  ? "ภาพจาก Google Lens"
+                  : "Google Lens Match"
+                : c.verifiedWeb}
             </span>
           ) : (
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/80 text-white backdrop-blur-sm">

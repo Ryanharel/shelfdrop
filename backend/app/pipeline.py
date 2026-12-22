@@ -32,6 +32,7 @@ from .vision_ai import (
     analyze_products_local_ocr,
     analyze_products_with_gemini,
     detect_and_analyze_shelf_with_gemini,
+    is_apparel_item,
 )
 
 logger = logging.getLogger(__name__)
@@ -205,6 +206,7 @@ def run_shelf_scan_pipeline(
                     scan_id=scan_id,
                     product_id=prod.id,
                     box=prod.bbox,
+                    is_apparel=is_apparel_item(prod.title, prod.category),
                 )
                 prod.crop_url = c_url
                 prod.studio_crop_url = s_url
@@ -320,6 +322,7 @@ def run_shelf_scan_pipeline(
                 scan_id=scan_id,
                 product_id=product_id,
                 box=primary_box,
+                is_apparel=is_apparel_item(title, category),
             )
 
             sell_price = compute_sell_price(

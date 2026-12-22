@@ -124,10 +124,10 @@ const UX_COPY = {
     step1Ready: (n: number) => `${n} products ready with official web photos & descriptions`,
     step2Label: "1. Set your profit margin",
     step3Label: "2. Choose how to sell",
-    sellInstantCta: "Sell Now in My Instant Shop",
-    sellInstantSub: "No Shopify/Shopee needed — share your live link in 60s",
-    sellExternalCta: "Upload to Store / Download CSV",
-    sellExternalSub: "Shopify, WooCommerce, Shopee, Lazada, eBay, Amazon",
+    sellInstantCta: "Quick Shareable Catalog (DM / Chat)",
+    sellInstantSub: "Share a catalog link on WhatsApp / LINE / TikTok — no shipping setup needed",
+    sellExternalCta: "Upload to Marketplace / Download CSV",
+    sellExternalSub: "Recommended: Shopify, Shopee, Lazada, TikTok, eBay, Amazon (platform handles shipping, payments & returns)",
     morePricing: "More pricing & currency options",
     hidePricing: "Hide pricing options",
     tabScan: "Scan",
@@ -199,10 +199,10 @@ const UX_COPY = {
     step1Ready: (n: number) => `พร้อมแล้ว ${n} รายการ พร้อมภาพทางการจากเว็บและคำอธิบายสินค้า`,
     step2Label: "1. ตั้งกำไรทั้งร้านในคลิกเดียว",
     step3Label: "2. เลือกช่องทางลงขายทันที",
-    sellInstantCta: "เปิดขายในหน้าร้านสำเร็จรูปทันที",
-    sellInstantSub: "ยังไม่มีร้านก็ขายได้เลย — ได้ลิงก์ร้านพร้อมรับออเดอร์ใน 60 วิ",
-    sellExternalCta: "อัปโหลดขึ้นร้าน / ดาวน์โหลด CSV",
-    sellExternalSub: "Shopee, Lazada, TikTok, Shopify, WooCommerce, eBay, Amazon",
+    sellInstantCta: "สร้างแคตตาล็อกแชร์แชท (LINE / DM)",
+    sellInstantSub: "แชร์ลิงก์แคตตาล็อกให้ลูกค้าทักแชท/รับเอง ไม่ต้องตั้งค่าระบบขนส่ง",
+    sellExternalCta: "อัปโหลดขึ้นแพลตฟอร์ม / ดาวน์โหลด CSV",
+    sellExternalSub: "แนะนำ: Shopee, Lazada, TikTok, Shopify, eBay, Amazon (มีระบบขนส่ง ชำระเงิน และคืนสินค้าครบ)",
     morePricing: "ตั้งค่าราคาและอัตราแลกเปลี่ยนเพิ่มเติม",
     hidePricing: "ซ่อนการตั้งค่าราคาเพิ่มเติม",
     tabScan: "สแกน",
@@ -274,10 +274,10 @@ const UX_COPY = {
     step1Ready: (n: number) => `${n} מוצרים מוכנים עם תמונות רשמיות מהרשת ותיאור מקצועי`,
     step2Label: "1. קבע רווח לכל המוצרים בלחיצה",
     step3Label: "2. בחר איך למכור עכשיו",
-    sellInstantCta: "מכור עכשיו בחנות המובנית שלי",
-    sellInstantSub: "אין לך חנות? קבל קישור חנות מוכן להזמנות תוך 60 שניות",
-    sellExternalCta: "העלה לחנות חיצונית / הורד CSV",
-    sellExternalSub: "Shopify, WooCommerce, Shopee, Lazada, eBay, Amazon, TikTok",
+    sellInstantCta: "קטלוג מהיר לשיתוף (WhatsApp / LINE)",
+    sellInstantSub: "קישור קטלוג לבקשות הזמנה ואיסוף/צ׳אט — בלי מערכת משלוחים",
+    sellExternalCta: "העלה לפלטפורמת מכירה / הורד CSV",
+    sellExternalSub: "מומלץ: Shopify, Shopee, Lazada, TikTok, eBay, Amazon (הפלטפורמה מטפלת במשלוחים, סליקה והחזרות)",
     morePricing: "אפשרויות תמחור ומטבע מתקדמות",
     hidePricing: "הסתר אפשרויות תמחור",
     tabScan: "סריקה",
@@ -1551,59 +1551,21 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {/* Path A: Built-In Instant Shop (For Sellers With NO Store) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setView("my_store");
-                      setStorefrontProduct(null);
-                    }}
-                    className="min-h-[60px] p-3.5 sm:px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-start flex items-center justify-between gap-3 shadow-md transition"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                        <Store className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm sm:text-base font-black leading-tight">
-                          {ux.sellInstantCta}
-                        </div>
-                        <div className="text-xs text-indigo-100 mt-0.5 leading-snug">
-                          {ux.sellInstantSub}
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* Path B: External Stores (Shopify / Shopee / eBay / Amazon / Woo) */}
+                  {/* Path #1 (Recommended Primary): Major Marketplaces (Shipping, Payments & Returns Handled!) */}
                   <button
                     type="button"
                     onClick={() => setShowSellPanel((v) => !v)}
-                    className={`min-h-[60px] p-3.5 sm:px-5 rounded-2xl border-2 text-start flex items-center justify-between gap-3 transition ${
-                      showSellPanel
-                        ? "bg-slate-900 border-slate-900 text-white shadow-md"
-                        : "bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900"
-                    }`}
+                    className="min-h-[64px] p-3.5 sm:px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-start flex items-center justify-between gap-3 shadow-md transition"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                          showSellPanel
-                            ? "bg-white/15 text-white"
-                            : "bg-indigo-100 text-indigo-700"
-                        }`}
-                      >
+                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                         <Rocket className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm sm:text-base font-black leading-tight">
                           {ux.sellExternalCta}
                         </div>
-                        <div
-                          className={`text-xs mt-0.5 leading-snug ${
-                            showSellPanel ? "text-slate-300" : "text-slate-500"
-                          }`}
-                        >
+                        <div className="text-xs text-indigo-100 mt-0.5 leading-snug">
                           {ux.sellExternalSub}
                         </div>
                       </div>
@@ -1613,6 +1575,30 @@ export default function App() {
                     ) : (
                       <ChevronDown className="w-5 h-5 shrink-0" />
                     )}
+                  </button>
+
+                  {/* Path #2 (Secondary): Lightweight Shareable Catalog for Chat / DM / Local Pickup */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setView("my_store");
+                      setStorefrontProduct(null);
+                    }}
+                    className="min-h-[64px] p-3.5 sm:px-5 rounded-2xl border-2 bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900 text-start flex items-center justify-between gap-3 transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                        <Store className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-black leading-tight">
+                          {ux.sellInstantCta}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5 leading-snug">
+                          {ux.sellInstantSub}
+                        </div>
+                      </div>
+                    </div>
                   </button>
                 </div>
 

@@ -221,6 +221,144 @@ def _build_search_query(product: ProductItem) -> str:
     return query
 
 
+_NON_RETAIL_LENS_DOMAINS = (
+    "unsplash.com", "pexels.com", "pixabay.com", "shutterstock.com", "istockphoto.com",
+    "gettyimages.com", "freepik.com", "dreamstime.com", "123rf.com", "alamy.com",
+    "pinterest.", "reddit.com", "quora.com", "facebook.com", "instagram.com",
+    "tiktok.com", "youtube.com", "youtu.be", "wikipedia.org", "medium.com",
+)
+
+_RETAIL_LENS_DOMAINS = (
+    "nike.com", "adidas.", "zara.com", "zara.net", "hm.com", "uniqlo.com", "mango.com",
+    "pullandbear.com", "bershka.com", "stradivarius.com", "massimodutti.com", "cos.com",
+    "asos.com", "nordstrom.com", "farfetch.com", "ssense.com", "net-a-porter.com",
+    "mytheresa.com", "shein.com", "shopee.", "lazada.", "amazon.", "ebay.", "walmart.com",
+    "target.com", "sephora.", "ulta.com", "stockx.com", "goat.com", "poshmark.com",
+    "depop.com", "mercari.com", "etsy.com", "shopify.com", "myshopify.com", "central.co.th",
+    "watsons.", "boots.", "konvy.com", "eveandboy.com", "zalora.", "pomelofashion.com",
+    "lululemon.com", "ralphlauren.com", "tommy.com", "calvinklein.", "levis.com",
+    "newbalance.com", "puma.com", "converse.com", "vans.com", "underarmour.com",
+)
+
+
+def _search_google_lens_serpapi(
+    product: ProductItem,
+    api_key: str,
+    lang: str = "en",
+) -> Tuple[Optional[dict], List[Tuple[float, WebMatch]], List[Tuple[float, str]], List[Tuple[float, str]]]:
+    """
+    Layer 0 (Visual Image-to-Image Match): SerpAPI Google Lens directly on the cropped product photo.
+    Finds the EXACT garment, shoe, bag, or retail product on Zara / Nike / Shopee / Amazon / eBay
+    even when there is NO visible logo or text label in the photo!
+    """
+    img_url = (product.crop_url or "").strip()
+    if not api_key or not img_url.startswith("https://") or "127.0.0.1" in img_url or "localhost" in img_url:
+        return None, [], [], []
+
+    scored_matches: List[Tuple[float, WebMatch]] = []
+    scored_images: List[Tuple[float, str]] = []
+    verified_prices: List[Tuple[float, str]] = []
+    best_meta: Optional[dict] = None
+
+    try:
+        hl = "th" if lang == "th" else "en"
+        with httpx.Client(timeout=14.0) as client:
+            r = client.get(
+                "https://serpapi.com/search.json",
+                params={
+                    "engine": "google_lens",
+                    "url": img_url,
+                    "hl": hl,
+                    "api_key": api_key,
+                },
+            )
+            if r.status_code != 200:
+                return None, [], [], []
+            data = r.json()
+            visual_matches = data.get("visual_matches") or []
+
+            for rank, item in enumerate(visual_matches[:24]):
+                link = (item.get("link") or "").strip()
+                link_low = link.lower()
+                if not link or any(bad in link_low for bad in _NON_RETAIL_LENS_DOMAINS):
+                    continue
+
+                title = (item.get("title") or "").strip()
+                source = (item.get("source") or "Web Store").strip()
+                orig_img = (item.get("image") or "").strip()
+                thumb_img = (item.get("thumbnail") or "").strip()
+                iw = int(item.get("image_width") or 0)
+                ih = int(item.get("image_height") or 0)
+
+                # Pick high-res product photo when available & crisp, else Google Lens thumbnail
+                chosen_img = orig_img if (orig_img.startswith("http") and (iw == 0 or (iw >= 300 and ih >= 300))) else thumb_img
+                if not chosen_img.startswith("http"):
+                    chosen_img = ""
+                if any(bad in chosen_img.lower() for bad in ("logo", "avatar", "icon", ".svg", "placeholder")):
+                    chosen_img = thumb_img if thumb_img.startswith("http") else ""
+
+                # Score combines Google Lens visual ranking + retail domain trust + shoppable price signal
+                rank_score = max(0.42, 0.78 - rank * 0.018)
+                is_trusted_retail = any(dom in link_low or dom in chosen_img.lower() for dom in _RETAIL_LENS_DOMAINS)
+                if is_trusted_retail:
+                    rank_score += 0.14
+
+                price_obj = item.get("price") or {}
+                price_str = ""
+                if isinstance(price_obj, dict):
+                    price_str = (price_obj.get("value") or "").strip()
+                    p_val, p_cur = _parse_currency_and_price(price_str, price_obj.get("extracted_value"))
+                    if p_val is not None:
+                        rank_score += 0.10
+                        verified_prices.append((p_val, p_cur))
+
+                if iw >= 500 and ih >= 500 and chosen_img == orig_img:
+                    rank_score += 0.05
+
+                # Blend lightly with text similarity if we already know brand/title
+                if product.brand and product.brand.lower() in f"{title} {source}".lower():
+                    rank_score += 0.06
+
+                final_score = round(min(0.99, rank_score), 3)
+
+                if chosen_img:
+                    scored_images.append((final_score, chosen_img))
+
+                if title and link:
+                    snip_parts = [source]
+                    if price_str:
+                        snip_parts.append(price_str)
+                    if item.get("in_stock") is True:
+                        snip_parts.append("In Stock")
+                    scored_matches.append(
+                        (
+                            final_score,
+                            WebMatch(
+                                title=title,
+                                url=link,
+                                snippet=" · ".join(snip_parts),
+                                image_url=chosen_img or None,
+                                source=f"Google Lens · {source}",
+                            ),
+                        )
+                    )
+
+                    # Track cleanest shoppable title for upgrading unbranded/generic garment titles
+                    if (is_trusted_retail or price_str) and len(title) >= 8:
+                        clean_title = re.sub(r"^(pre-owned|used|nwt|nwot|vintage)\s+", "", title, flags=re.I).strip()
+                        if best_meta is None or final_score > best_meta["score"]:
+                            best_meta = {
+                                "title": clean_title[:110],
+                                "source": source,
+                                "image_url": chosen_img or None,
+                                "score": final_score,
+                            }
+    except Exception as exc:
+        logger.debug("SerpAPI Google Lens lookup failed for %s: %s", img_url, exc)
+
+    return best_meta, scored_matches, scored_images, verified_prices
+
+
 def _search_serpapi(
     product: ProductItem,
     query: str,
@@ -550,16 +688,20 @@ def enrich_product_from_web(
     lang: str = "en",
 ) -> ProductItem:
     """
-    4-Layer Exact-Product Web Matching, Official Packshot & Market Price Engine:
-      1) SerpAPI Google Shopping + Google Images (verified exact match + live online market prices!)
+    5-Layer Visual + Exact-Product Web Matching, Official Packshot & Market Price Engine:
+      0) SerpAPI Google Lens (Image-to-Image visual match directly on cropped garment/product!)
+      1) SerpAPI Google Shopping + Google Images (verified exact match + multi-angle official photos + live market prices!)
       2) Google Custom Search API (if configured)
       3) Open Beauty Facts (EAN barcodes, exact volume/variant, official front packshot)
       4) Context-filtered DuckDuckGo (strictly scored so wrong variants are rejected)
-    Automatically selects the highest-scoring EXACT same-product photo from the web and pairs it
-    with the AI-authored professional e-commerce product profile.
     """
     query = (custom_query or _build_search_query(product)).strip()
-    if not query:
+    has_public_crop = bool(
+        (product.crop_url or "").startswith("https://")
+        and "127.0.0.1" not in (product.crop_url or "")
+        and "localhost" not in (product.crop_url or "")
+    )
+    if not query and not (integrations and integrations.serpapi_api_key and has_public_crop):
         product.social_caption = product.social_caption or generate_social_caption(product, lang=lang)
         return product
 
@@ -569,8 +711,22 @@ def enrich_product_from_web(
     scored_images: List[Tuple[float, str]] = []
     verified_prices: List[Tuple[float, str]] = []
 
+    # Layer 0: Google Lens Image-to-Image Match (finds exact Zara/Nike/Shopee/Amazon items even without labels!)
+    lens_meta = None
+    if integrations and integrations.serpapi_api_key and has_public_crop and not custom_query:
+        lens_meta, lm, li, lp = _search_google_lens_serpapi(product, integrations.serpapi_api_key, lang=lang)
+        if lm or li:
+            sources_used.append("Google Lens")
+            scored_matches.extend(lm)
+            scored_images.extend(li)
+            verified_prices.extend(lp)
+            # If the item had no brand or generic title (e.g., clothing with hidden tag), upgrade query with Lens match!
+            if lens_meta and lens_meta.get("title") and lens_meta.get("score", 0) >= 0.68:
+                if (not product.brand) or product.title.startswith(("מוצר מדף", "Product #")) or len(query) < 8:
+                    query = lens_meta["title"]
+
     serp_meta = None
-    if integrations and integrations.serpapi_api_key:
+    if integrations and integrations.serpapi_api_key and query:
         serp_meta, sm, si, sp = _search_serpapi(product, query, integrations.serpapi_api_key)
         if sm or si:
             sources_used.append("Google Shopping")
@@ -643,7 +799,15 @@ def enrich_product_from_web(
             if obf_meta.get("title"):
                 product.title = obf_meta["title"]
 
-    if serp_meta and serp_meta.get("title") and (product.title.startswith("מוצר מדף") or len(product.title) < 8):
+    if lens_meta and lens_meta.get("title") and lens_meta.get("score", 0) >= 0.72:
+        if (not product.brand) or product.title.startswith(("מוצר מדף", "Product #")) or len(product.title) < 8:
+            product.title = lens_meta["title"]
+            if (not product.brand) and lens_meta.get("source"):
+                src_name = lens_meta["source"]
+                if src_name.lower() not in ("ebay", "amazon", "shopee", "lazada", "poshmark", "depop", "mercari", "web store"):
+                    product.brand = src_name
+
+    if serp_meta and serp_meta.get("title") and (product.title.startswith(("מוצר מדף", "Product #")) or len(product.title) < 8):
         product.title = serp_meta["title"]
 
     # Ensure rich professional product profile is always populated

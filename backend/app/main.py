@@ -1147,6 +1147,7 @@ def api_generate_studio_packshot(
         title=product.title,
         brand=product.brand,
         api_key=api_key,
+        category=product.category,
     )
     if not png_bytes:
         raise HTTPException(status_code=502, detail=f"AI Studio Packshot generation failed: {err}")

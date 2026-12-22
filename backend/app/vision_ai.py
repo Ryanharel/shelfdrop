@@ -598,138 +598,263 @@ Return STRICT JSON only:
         return None, orig_w, orig_h, str(exc)
 
 
+_APPAREL_KEYWORDS = (
+    "shirt", "t-shirt", "tee", "polo", "blouse", "top", "hoodie", "sweatshirt",
+    "sweater", "cardigan", "jacket", "coat", "blazer", "vest", "dress", "gown",
+    "skirt", "jeans", "denim", "pants", "trouser", "shorts", "leggings", "suit",
+    "clothing", "apparel", "fashion", "garment", "wear", "knitwear", "activewear",
+    "shoe", "sneaker", "boot", "sandal", "heel", "loafer", "footwear",
+    "bag", "handbag", "tote", "backpack", "purse", "clutch", "wallet", "hat", "cap",
+    "בגד", "חולצה", "שמלה", "מכנס", "ג'ינס", "מעיל", "ג'קט", "סווטשירט", "נעליים", "תיק",
+    "เสื้อ", "กางเกง", "ชุดเดรส", "แจ็คเก็ต", "รองเท้า", "กระเป๋า", "แฟชั่น",
+)
+
+
+def is_apparel_item(title: str = "", category: str = "") -> bool:
+    hay = f"{title} {category}".lower()
+    return any(k in hay for k in _APPAREL_KEYWORDS)
+
+
+def create_clean_white_studio_bytes(
+    crop_bytes: bytes,
+    is_apparel: bool = False,
+    canvas_size: int = 800,
+) -> bytes:
+    """
+    Zero-quota high-speed pure-white (#FFFFFF) studio catalog generator (Pillow).
+    Works cleanly on Vercel serverless for both retail products and clothing photographed
+    on hangers, beds, walls, or store racks:
+      1) Auto exposure & white-balance correction for dim phone shots
+      2) Dominant-border background flood removal with center-protection
+      3) Apparel hanger-hook top trim (removes thin centered hook wire above neckline)
+      4) Soft alpha feathering + tight foreground crop onto 800x800 pure #FFFFFF canvas
+      5) Soft natural fashion-studio drop shadow
+    """
+    from PIL import ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageStat
+
+    src = Image.open(io.BytesIO(crop_bytes)).convert("RGB")
+    # Resize large phone photos down first so flood-fill stays <60ms on serverless
+    src.thumbnail((720, 720), Image.Resampling.LANCZOS)
+
+    # Gentle exposure lift if photographed in dim indoor lighting (avoid crushing dark garment fabric!)
+    luma = ImageStat.Stat(src.convert("L")).mean[0]
+    if luma < 120:
+        src = ImageEnhance.Brightness(src).enhance(min(1.18, 128.0 / max(luma, 65.0)))
+    src = ImageEnhance.Contrast(src).enhance(1.06)
+    src = ImageEnhance.Sharpness(src).enhance(1.18)
+    src = ImageEnhance.Color(src).enhance(1.05)
+
+    rgba = src.convert("RGBA")
+    px = rgba.load()
+    rw, rh = rgba.size
+
+    # Sample perimeter ring to capture real wall / bedsheet / floor / shelf background colors
+    border_samples: List[Tuple[int, int, int]] = []
+    step_x = max(1, rw // 24)
+    step_y = max(1, rh // 24)
+    for x in range(0, rw, step_x):
+        border_samples.append(px[x, 0][:3])
+        border_samples.append(px[x, rh - 1][:3])
+    for y in range(0, rh, step_y):
+        border_samples.append(px[0, y][:3])
+        border_samples.append(px[rw - 1, y][:3])
+
+    # Cluster border colors into coarse 24-step buckets and keep top 6 dominant background tones
+    buckets: Dict[Tuple[int, int, int], List[Tuple[int, int, int]]] = {}
+    for rgb in border_samples:
+        key = (rgb[0] // 24, rgb[1] // 24, rgb[2] // 24)
+        buckets.setdefault(key, []).append(rgb)
+    top_clusters = sorted(buckets.values(), key=len, reverse=True)[:6]
+    bg_palette = [
+        (
+            sum(c[0] for c in cl) // len(cl),
+            sum(c[1] for c in cl) // len(cl),
+            sum(c[2] for c in cl) // len(cl),
+        )
+        for cl in top_clusters
+    ]
+
+    # Adaptive tolerance (slightly wider for clothing against textured walls/sheets)
+    tol = 68 if is_apparel else 56
+    # Protect inner center core from over-erosion if garment itself is pure white
+    core_x1, core_x2 = int(rw * 0.28), int(rw * 0.72)
+    core_y1, core_y2 = int(rh * 0.28), int(rh * 0.72)
+
+    def _is_bg(rgb: Tuple[int, int, int], x: int, y: int) -> bool:
+        local_tol = int(tol * 0.65) if (core_x1 <= x <= core_x2 and core_y1 <= y <= core_y2) else tol
+        for c in bg_palette:
+            if abs(rgb[0] - c[0]) + abs(rgb[1] - c[1]) + abs(rgb[2] - c[2]) < local_tol:
+                return True
+        return False
+
+    visited = bytearray(rw * rh)
+    queue: List[Tuple[int, int]] = []
+    for x in range(0, rw, max(1, rw // 32)):
+        queue.append((x, 0))
+        queue.append((x, rh - 1))
+    for y in range(0, rh, max(1, rh // 32)):
+        queue.append((0, y))
+        queue.append((rw - 1, y))
+
+    removed_count = 0
+    while queue:
+        cx, cy = queue.pop()
+        if cx < 0 or cy < 0 or cx >= rw or cy >= rh:
+            continue
+        idx = cy * rw + cx
+        if visited[idx]:
+            continue
+        visited[idx] = 1
+        if _is_bg(px[cx, cy][:3], cx, cy):
+            px[cx, cy] = (255, 255, 255, 0)
+            removed_count += 1
+            if cx + 1 < rw:
+                queue.append((cx + 1, cy))
+            if cx - 1 >= 0:
+                queue.append((cx - 1, cy))
+            if cy + 1 < rh:
+                queue.append((cx, cy + 1))
+            if cy - 1 >= 0:
+                queue.append((cx, cy - 1))
+
+    # Safety check: if flood-fill removed >88% of image (e.g., white t-shirt on white wall), restore clean crop
+    if removed_count > int(rw * rh * 0.88):
+        rgba = src.convert("RGBA")
+        px = rgba.load()
+    elif is_apparel:
+        # Hanger-hook auto-trim: if top 12% has a narrow centered wire/hook (<16% of width), erase cleanly
+        bbox = rgba.getbbox()
+        if bbox:
+            bx1, by1, bx2, by2 = bbox
+            bw = max(1, bx2 - bx1)
+            bh = max(1, by2 - by1)
+            hook_limit_y = by1 + int(bh * 0.13)
+            for y in range(by1, min(rh, hook_limit_y)):
+                row_fg = [x for x in range(bx1, bx2) if px[x, y][3] > 30]
+                if row_fg and (max(row_fg) - min(row_fg)) < int(bw * 0.16):
+                    for x in row_fg:
+                        px[x, y] = (255, 255, 255, 0)
+
+    # Soften alpha edges slightly for crisp fashion cutout look & tight-crop to garment/product
+    alpha = rgba.split()[3].filter(ImageFilter.GaussianBlur(1.0))
+    rgba.putalpha(alpha)
+    tight_box = rgba.getbbox()
+    if tight_box:
+        tw = tight_box[2] - tight_box[0]
+        th = tight_box[3] - tight_box[1]
+        if tw >= rw * 0.25 and th >= rh * 0.25:
+            rgba = rgba.crop(tight_box)
+
+    # Center symmetrically on crisp pure #FFFFFF e-commerce studio canvas
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (255, 255, 255, 255))
+    fill_ratio = 0.84 if is_apparel else 0.80
+    fitted = ImageOps.contain(
+        rgba,
+        (int(canvas_size * fill_ratio), int(canvas_size * fill_ratio)),
+        method=Image.Resampling.LANCZOS,
+    )
+    fw, fh = fitted.size
+    ox = (canvas_size - fw) // 2
+    oy = (canvas_size - fh) // 2
+
+    # Natural studio shadow (subtle soft drop-shadow behind flat-lay apparel, floor ellipse for upright items)
+    if is_apparel:
+        fg_alpha = fitted.split()[3]
+        drop = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+        shadow_sil = Image.new("RGBA", (fw, fh), (15, 23, 42, 26))
+        drop.paste(shadow_sil, (ox + 4, oy + 10), fg_alpha)
+        drop = drop.filter(ImageFilter.GaussianBlur(14))
+        canvas = Image.alpha_composite(canvas, drop)
+    else:
+        shadow = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+        ImageDraw.Draw(shadow).ellipse(
+            [ox + int(fw * 0.14), oy + fh - 12, ox + int(fw * 0.86), oy + fh + 20],
+            fill=(15, 23, 42, 32),
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(14))
+        canvas = Image.alpha_composite(canvas, shadow)
+
+    canvas.paste(fitted, (ox, oy), fitted)
+    out_buf = io.BytesIO()
+    canvas.convert("RGB").save(out_buf, format="PNG")
+    return out_buf.getvalue()
+
+
 def generate_ai_white_studio_packshot(
     crop_bytes: bytes,
     title: str,
     brand: str,
     api_key: str,
+    category: str = "",
 ) -> Tuple[Optional[bytes], Optional[str]]:
     """
     Uses Gemini native image generation (`gemini-3.1-flash-lite-image` / `gemini-2.5-flash-image`)
-    to extract the exact product from a shelf crop onto a pure #FFFFFF e-commerce studio background,
-    preserving the original bottle/box shape, colors, logo, and label text faithfully.
+    to transform any photographed garment into a luxury Ghost-Mannequin / Flat-Lay studio photo
+    or any retail item into a crisp pure-#FFFFFF studio packshot.
+    Seamlessly falls back to our zero-quota Pillow studio engine if Gemini image quota is exhausted.
     """
-    if not api_key:
-        return None, "Missing GEMINI_API_KEY"
     if not crop_bytes:
         return None, "Missing product crop image"
 
-    from google.genai import types
+    apparel = is_apparel_item(title, category)
 
-    client = _make_genai_client(api_key, timeout_ms=45000)
-    prompt = (
-        f"Create a clean professional e-commerce studio packshot of this exact retail product: "
-        f"{brand} {title}. Remove the retail shelf, neighboring items, price tags, and background completely. "
-        f"Place the single product upright, straight, centered on a pure solid white (#FFFFFF) background "
-        f"with soft studio lighting and a subtle natural floor shadow. Keep the exact packaging shape, "
-        f"colors, brand logo, and label graphics faithful to the input photo. No extra text or watermarks."
-    )
+    if api_key:
+        from google.genai import types
 
-    last_err = "Image generation failed"
-    for model_name in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image", "gemini-3.1-flash-image"):
-        try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=[
-                    types.Part.from_bytes(data=crop_bytes, mime_type="image/jpeg"),
-                    prompt,
-                ],
-                config=types.GenerateContentConfig(
-                    response_modalities=["IMAGE"],
-                    temperature=0.2,
-                ),
+        client = _make_genai_client(api_key, timeout_ms=45000)
+        if apparel:
+            prompt = (
+                f"Transform this photographed clothing/fashion item ({brand} {title}) into a luxury "
+                f"high-fashion e-commerce Ghost-Mannequin / Flat-Lay studio catalog photograph on a pure "
+                f"solid white (#FFFFFF) background. Completely remove any hanger, hook, bed, floor, "
+                f"hands, store rack, price tag, wrinkles, and background clutter. Straighten, steam, and "
+                f"shape the garment symmetrically with crisp tailored form, soft even studio lighting, "
+                f"and subtle natural depth shadow. Faithfully preserve the exact fabric color, texture, "
+                f"pattern, prints, buttons, zippers, collar, and brand logo. No extra text or watermarks."
             )
-            candidates = getattr(resp, "candidates", None) or []
-            for cand in candidates:
-                parts = getattr(getattr(cand, "content", None), "parts", None) or []
-                for part in parts:
-                    inline = getattr(part, "inline_data", None)
-                    if inline and getattr(inline, "data", None):
-                        raw = inline.data
-                        if isinstance(raw, str):
-                            import base64
-                            raw = base64.b64decode(raw)
-                        # Normalize cleanly to crisp 800x800 PNG
-                        im = Image.open(io.BytesIO(raw)).convert("RGB")
-                        im.thumbnail((800, 800), Image.Resampling.LANCZOS)
-                        out_buf = io.BytesIO()
-                        im.save(out_buf, format="PNG")
-                        return out_buf.getvalue(), None
-        except Exception as exc:
-            last_err = str(exc)
-            logger.warning("Studio packshot model %s failed: %s", model_name, last_err[:160])
-            continue
+        else:
+            prompt = (
+                f"Create a clean professional e-commerce studio packshot of this exact retail product: "
+                f"{brand} {title}. Remove the retail shelf, neighboring items, price tags, and background completely. "
+                f"Place the single product upright, straight, centered on a pure solid white (#FFFFFF) background "
+                f"with soft studio lighting and a subtle natural floor shadow. Keep the exact packaging shape, "
+                f"colors, brand logo, and label graphics faithful to the input photo. No extra text or watermarks."
+            )
 
-    # Reliable zero-quota fallback: smart edge-preserving pure-white studio card with Pillow
-    try:
-        from PIL import ImageDraw, ImageEnhance, ImageFilter, ImageOps
-
-        src = Image.open(io.BytesIO(crop_bytes)).convert("RGB")
-        # Gentle white-balance, autocontrast & crispness boost
-        src = ImageOps.autocontrast(src, cutoff=1)
-        src = ImageEnhance.Sharpness(src).enhance(1.25)
-        src = ImageEnhance.Color(src).enhance(1.08)
-
-        # Flood-whiten uniform outer edge pixels close to corner shelf tones
-        rgba = src.convert("RGBA")
-        px = rgba.load()
-        rw, rh = rgba.size
-        corners = [
-            px[0, 0][:3],
-            px[rw - 1, 0][:3],
-            px[0, rh - 1][:3],
-            px[rw - 1, rh - 1][:3],
-        ]
-        visited = set()
-        queue = [(0, 0), (rw - 1, 0), (0, rh - 1), (rw - 1, rh - 1)]
-        for x in range(0, rw, max(1, rw // 12)):
-            queue.append((x, 0))
-            queue.append((x, rh - 1))
-        for y in range(0, rh, max(1, rh // 12)):
-            queue.append((0, y))
-            queue.append((rw - 1, y))
-
-        def _is_bg(rgb):
-            for c in corners:
-                if abs(rgb[0] - c[0]) + abs(rgb[1] - c[1]) + abs(rgb[2] - c[2]) < 58:
-                    return True
-            return False
-
-        while queue:
-            cx, cy = queue.pop()
-            if (cx, cy) in visited or cx < 0 or cy < 0 or cx >= rw or cy >= rh:
+        for model_name in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image", "gemini-3.1-flash-image"):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=crop_bytes, mime_type="image/jpeg"),
+                        prompt,
+                    ],
+                    config=types.GenerateContentConfig(
+                        response_modalities=["IMAGE"],
+                        temperature=0.2,
+                    ),
+                )
+                candidates = getattr(resp, "candidates", None) or []
+                for cand in candidates:
+                    parts = getattr(getattr(cand, "content", None), "parts", None) or []
+                    for part in parts:
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            raw = inline.data
+                            if isinstance(raw, str):
+                                import base64
+                                raw = base64.b64decode(raw)
+                            im = Image.open(io.BytesIO(raw)).convert("RGB")
+                            im.thumbnail((800, 800), Image.Resampling.LANCZOS)
+                            out_buf = io.BytesIO()
+                            im.save(out_buf, format="PNG")
+                            return out_buf.getvalue(), None
+            except Exception as exc:
+                logger.warning("Studio packshot model %s failed: %s", model_name, str(exc)[:160])
                 continue
-            visited.add((cx, cy))
-            if _is_bg(px[cx, cy][:3]):
-                px[cx, cy] = (255, 255, 255, 0)
-                if cx + 1 < rw:
-                    queue.append((cx + 1, cy))
-                if cx - 1 >= 0:
-                    queue.append((cx - 1, cy))
-                if cy + 1 < rh:
-                    queue.append((cx, cy + 1))
-                if cy - 1 >= 0:
-                    queue.append((cx, cy - 1))
 
-        # Place cleanly centered on pure #FFFFFF 800x800 e-commerce canvas with soft floor shadow
-        canvas_sz = 800
-        canvas = Image.new("RGBA", (canvas_sz, canvas_sz), (255, 255, 255, 255))
-        fitted = ImageOps.contain(rgba, (int(canvas_sz * 0.80), int(canvas_sz * 0.80)), method=Image.Resampling.LANCZOS)
-        fw, fh = fitted.size
-        ox = (canvas_sz - fw) // 2
-        oy = (canvas_sz - fh) // 2
-
-        shadow = Image.new("RGBA", (canvas_sz, canvas_sz), (0, 0, 0, 0))
-        ImageDraw.Draw(shadow).ellipse(
-            [ox + int(fw * 0.12), oy + fh - 12, ox + int(fw * 0.88), oy + fh + 22],
-            fill=(15, 23, 42, 34),
-        )
-        shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-        canvas = Image.alpha_composite(canvas, shadow)
-        canvas.paste(fitted, (ox, oy), fitted)
-
-        out_buf = io.BytesIO()
-        canvas.convert("RGB").save(out_buf, format="PNG")
-        return out_buf.getvalue(), None
+    # Reliable zero-quota fallback: smart pure-white Ghost-Mannequin / Flat-Lay / Studio card
+    try:
+        return create_clean_white_studio_bytes(crop_bytes, is_apparel=apparel, canvas_size=800), None
     except Exception as fb_exc:
-        return None, f"{last_err} | fallback error: {fb_exc}"
+        return None, str(fb_exc)

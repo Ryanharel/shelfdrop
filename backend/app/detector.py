@@ -339,12 +339,13 @@ def save_product_crops(
     scan_id: str,
     product_id: str,
     box: BoundingBox,
+    is_apparel: bool = False,
 ) -> Tuple[str, str]:
     """
     Saves:
-    1) Clean tight crop of the product (`{scan_id}_{product_id}.jpg`)
-    2) Studio-ready centered white-canvas catalog card (`{scan_id}_{product_id}_studio.png`)
-       with gentle shadow & subtle edge-preserving contrast enhancement.
+    1) Clean tight crop of the product (`{scan_id}_{product_id}.jpg`) — public URL also feeds Google Lens!
+    2) Automatic Pure-White Studio / Flat-Lay catalog card (`{scan_id}_{product_id}_studio.png`)
+       with border background removal, hanger-hook cleanup (for clothing), lighting balance & soft shadow.
     """
     pil_img = Image.open(image_path).convert("RGB")
     w, h = pil_img.size
@@ -361,43 +362,34 @@ def save_product_crops(
     crop_filename = f"{scan_id}_{product_id}.jpg"
     crop_buf = io.BytesIO()
     crop.save(crop_buf, format="JPEG", quality=90)
-    crop_url = upload_public_crop_bytes(crop_filename, crop_buf.getvalue(), "image/jpeg")
+    crop_bytes = crop_buf.getvalue()
+    crop_url = upload_public_crop_bytes(crop_filename, crop_bytes, "image/jpeg")
 
-    # Studio square card (640x640 white background with soft drop shadow & crisp product)
-    canvas_size = 640
-    canvas = Image.new("RGBA", (canvas_size, canvas_size), (255, 255, 255, 255))
-
-    # Enhance contrast slightly on product crop for catalog look and scale to fill card cleanly
-    enhanced = ImageOps.autocontrast(crop, cutoff=1)
-    max_inner = int(canvas_size * 0.84)
-    enhanced = ImageOps.contain(enhanced, (max_inner, max_inner), method=Image.Resampling.LANCZOS)
-
-    ew, eh = enhanced.size
-    ox = (canvas_size - ew) // 2
-    oy = (canvas_size - eh) // 2
-
-    # Rounded mask + soft studio shadow
-    radius = min(18, ew // 10, eh // 10)
-    mask = Image.new("L", (ew, eh), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, ew, eh], radius=radius, fill=255)
-
-    shadow = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
-    shadow_draw = ImageDraw.Draw(shadow)
-    shadow_draw.rounded_rectangle(
-        [ox + 4, oy + 12, ox + ew + 4, oy + eh + 12],
-        radius=radius,
-        fill=(15, 23, 42, 42),
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-    canvas = Image.alpha_composite(canvas, shadow)
-
-    product_rgba = enhanced.convert("RGBA")
-    canvas.paste(product_rgba, (ox, oy), mask)
-
+    # Automatic clean pure-white studio / flat-lay cutout (removes wall/bed/hanger background!)
     studio_filename = f"{scan_id}_{product_id}_studio.png"
-    studio_buf = io.BytesIO()
-    canvas.convert("RGB").save(studio_buf, format="PNG")
-    studio_url = upload_public_crop_bytes(studio_filename, studio_buf.getvalue(), "image/png")
+    try:
+        from .vision_ai import create_clean_white_studio_bytes
+        studio_bytes = create_clean_white_studio_bytes(
+            crop_bytes,
+            is_apparel=is_apparel,
+            canvas_size=720,
+        )
+    except Exception:
+        # Fallback simple white square card
+        canvas_size = 640
+        canvas = Image.new("RGBA", (canvas_size, canvas_size), (255, 255, 255, 255))
+        enhanced = ImageOps.contain(
+            ImageOps.autocontrast(crop, cutoff=1),
+            (int(canvas_size * 0.84), int(canvas_size * 0.84)),
+            method=Image.Resampling.LANCZOS,
+        )
+        ew, eh = enhanced.size
+        canvas.paste(enhanced.convert("RGBA"), ((canvas_size - ew) // 2, (canvas_size - eh) // 2))
+        sbuf = io.BytesIO()
+        canvas.convert("RGB").save(sbuf, format="PNG")
+        studio_bytes = sbuf.getvalue()
+
+    studio_url = upload_public_crop_bytes(studio_filename, studio_bytes, "image/png")
 
     return crop_url, studio_url
 
