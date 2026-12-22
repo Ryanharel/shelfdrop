@@ -31,7 +31,7 @@ export const ShelfOverlay: React.FC<Props> = ({
   onSelectProduct,
   onDeleteSourcePhoto,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [showBoxes, setShowBoxes] = useState(true);
   const [showAllFacings, setShowAllFacings] = useState(true);
   const [hoveredUnidentified, setHoveredUnidentified] = useState<UnidentifiedBox | null>(null);
@@ -76,7 +76,13 @@ export const ShelfOverlay: React.FC<Props> = ({
               type="button"
               onClick={onDeleteSourcePhoto}
               className="text-xs px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center gap-1 transition"
-              title="Delete original shelf photo from server (keeps all extracted products)"
+              title={
+                lang === "he"
+                  ? "מחק את תמונת המקור מהשרת (כל המוצרים שזוהו נשמרים)"
+                  : lang === "th"
+                  ? "ลบภาพชั้นวางต้นฉบับออกจากเซิร์ฟเวอร์ (สินค้าที่แยกไว้ยังอยู่ครบ)"
+                  : "Delete original shelf photo from server (keeps all extracted products)"
+              }
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -87,10 +93,19 @@ export const ShelfOverlay: React.FC<Props> = ({
       {!scan.image_url ? (
         <div className="p-8 text-center bg-slate-50 space-y-2">
           <ShieldCheck className="w-8 h-8 text-emerald-600 mx-auto" />
-          <div className="text-sm font-bold text-slate-800">Original Shelf Photo Deleted</div>
+          <div className="text-sm font-bold text-slate-800">
+            {lang === "he"
+              ? "תמונת המדף המקורית נמחקה"
+              : lang === "th"
+              ? "ลบภาพชั้นวางต้นฉบับแล้ว"
+              : "Original Shelf Photo Deleted"}
+          </div>
           <p className="text-xs text-slate-500 max-w-xs mx-auto">
-            The source shelf photo was permanently removed from the server for privacy. All{" "}
-            {scan.products.length} extracted products, web catalog photos, and pricing remain safe.
+            {lang === "he"
+              ? `תמונת המקור הוסרה לצמיתות לצורך פרטיות. כל ${scan.products.length} המוצרים, תמונות הרשת והמחירים נשמרו.`
+              : lang === "th"
+              ? `ลบภาพต้นฉบับเพื่อความเป็นส่วนตัวแล้ว สินค้าทั้งหมด ${scan.products.length} รายการ ภาพจากเว็บ และราคาทั้งหมดยังคงปลอดภัย`
+              : `The source shelf photo was permanently removed from the server for privacy. All ${scan.products.length} extracted products, web catalog photos, and pricing remain safe.`}
           </p>
         </div>
       ) : (

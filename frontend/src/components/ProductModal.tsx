@@ -11,8 +11,8 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { api, getActiveProductImage } from "../api";
-import { useI18n } from "../i18n";
+import { api } from "../api";
+import { useI18n, type Lang } from "../i18n";
 import type { ImageMode, ProductItem } from "../types";
 
 interface Props {
@@ -22,13 +22,135 @@ interface Props {
   onOpenSharePage: (product: ProductItem) => void;
 }
 
+const MODAL_COPY: Record<
+  Lang,
+  {
+    rowLabel: string;
+    sharePage: string;
+    studioLbl: string;
+    cropLbl: string;
+    webLbl: string;
+    searchTitle: string;
+    searchPlaceholder: string;
+    searchBtn: string;
+    pickPhotoTitle: string;
+    sourcesTitle: string;
+    titleLabel: string;
+    brandLabel: string;
+    variantLabel: string;
+    categoryLabel: string;
+    shelfPriceLabel: string;
+    sellPriceLabel: string;
+    facingsLabel: string;
+    summaryLabel: string;
+    descLabel: string;
+    highlightsLabel: string;
+    howToUseLabel: string;
+    specsLabel: string;
+    captionLabel: string;
+    copied: string;
+    copy: string;
+    cancel: string;
+    save: string;
+  }
+> = {
+  en: {
+    rowLabel: "Row",
+    sharePage: "Share Product Page",
+    studioLbl: "Clean Studio",
+    cropLbl: "Original Crop",
+    webLbl: "Official Web",
+    searchTitle: "Search Official Photos & Details Online",
+    searchPlaceholder: "e.g. Nike Club Fleece Hoodie Black or Nivea Cool Kick 150ml",
+    searchBtn: "Search",
+    pickPhotoTitle: "Official Web Gallery (tap to set as main photo):",
+    sourcesTitle: "Official Retail Listings Found Online:",
+    titleLabel: "Product Title",
+    brandLabel: "Brand",
+    variantLabel: "Variant / Color / Size",
+    categoryLabel: "Category",
+    shelfPriceLabel: "Source Price",
+    sellPriceLabel: "Your Sell Price",
+    facingsLabel: "Stock / Facings",
+    summaryLabel: "Short Marketing Hook (1 sentence)",
+    descLabel: "Professional Store Description",
+    highlightsLabel: "Key Highlights (1 per line)",
+    howToUseLabel: "Care Instructions / How to Use",
+    specsLabel: "Specifications (Material / Volume / Fit)",
+    captionLabel: "Ready TikTok / Instagram Post",
+    copied: "Copied!",
+    copy: "Copy",
+    cancel: "Cancel",
+    save: "Save Changes",
+  },
+  th: {
+    rowLabel: "ชั้น",
+    sharePage: "ดูหน้าสินค้าสำหรับแชร์",
+    studioLbl: "ภาพสตูดิโอ",
+    cropLbl: "ภาพตัดจากรูป",
+    webLbl: "ภาพทางการจากเว็บ",
+    searchTitle: "ค้นหาภาพทางการและรายละเอียดสินค้าบนเว็บ",
+    searchPlaceholder: "เช่น Nike Hoodie Black หรือ Srichand Foundation",
+    searchBtn: "ค้นหา",
+    pickPhotoTitle: "แกลเลอรีภาพสินค้าจากเว็บ (แตะเพื่อเลือกเป็นภาพหลัก):",
+    sourcesTitle: "แหล่งขายสินค้าที่พบบนเว็บ:",
+    titleLabel: "ชื่อสินค้า",
+    brandLabel: "แบรนด์",
+    variantLabel: "รุ่น / สี / ขนาด",
+    categoryLabel: "หมวดหมู่",
+    shelfPriceLabel: "ราคาต้นทุน / ป้าย",
+    sellPriceLabel: "ราคาขายของคุณ",
+    facingsLabel: "จำนวนสินค้า",
+    summaryLabel: "ประโยคโปรโมทสั้นๆ",
+    descLabel: "คำอธิบายสินค้าแบบมืออาชีพ",
+    highlightsLabel: "จุดเด่นสินค้า (บรรทัดละ 1 ข้อ)",
+    howToUseLabel: "วิธีใช้ / การดูแลรักษา",
+    specsLabel: "ข้อมูลจำเพาะ (วัสดุ / ปริมาณ / ขนาด)",
+    captionLabel: "แคปชั่นพร้อมโพสต์ TikTok / IG",
+    copied: "คัดลอกแล้ว!",
+    copy: "คัดลอก",
+    cancel: "ยกเลิก",
+    save: "บันทึกการแก้ไข",
+  },
+  he: {
+    rowLabel: "שורה",
+    sharePage: "דף מוצר לשיתוף",
+    studioLbl: "סטודיו נקי",
+    cropLbl: "חיתוך מקורי",
+    webLbl: "תמונה מהרשת",
+    searchTitle: "חיפוש תמונות רשמיות ותיאור ברשת",
+    searchPlaceholder: "לדוגמה: Nike Club Fleece Hoodie Black או Nivea Cool Kick 150ml",
+    searchBtn: "חפש",
+    pickPhotoTitle: "גלריית תמונות רשמיות מהרשת (לחץ לבחירת תמונה ראשית):",
+    sourcesTitle: "דפי מכירה ומקורות רשמיים שנמצאו ברשת:",
+    titleLabel: "שם המוצר",
+    brandLabel: "מותג",
+    variantLabel: "דגם / צבע / מידה / תכולה",
+    categoryLabel: "קטגוריה",
+    shelfPriceLabel: "מחיר מקור",
+    sellPriceLabel: "מחיר המכירה שלך",
+    facingsLabel: "כמות יחידות",
+    summaryLabel: "משפט פתיחה מכירתי קצר",
+    descLabel: "תיאור מוצר מקצועי לחנות",
+    highlightsLabel: "יתרונות מרכזיים (שורה לכל נקודה)",
+    howToUseLabel: "הוראות שימוש / טיפול וכביסה",
+    specsLabel: "מפרט (בד / חומר / נפח / מידה)",
+    captionLabel: "פוסט מוכן לטיקטוק / אינסטגרם",
+    copied: "הועתק!",
+    copy: "העתק",
+    cancel: "ביטול",
+    save: "שמור שינויים",
+  },
+};
+
 export const ProductModal: React.FC<Props> = ({
   product,
   onClose,
   onUpdated,
   onOpenSharePage,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const c = MODAL_COPY[lang];
   const [title, setTitle] = useState(product.title);
   const [brand, setBrand] = useState(product.brand);
   const [variant, setVariant] = useState(product.variant);
@@ -89,7 +211,7 @@ export const ProductModal: React.FC<Props> = ({
   const handleCustomEnrich = async () => {
     setEnriching(true);
     try {
-      const updated = await api.enrichProduct(product.id, searchQuery);
+      const updated = await api.enrichProduct(product.id, searchQuery, lang);
       setCurrentProduct(updated);
       onUpdated(updated);
       if (updated.brand && !brand) setBrand(updated.brand);
@@ -118,25 +240,31 @@ export const ProductModal: React.FC<Props> = ({
       ? currentProduct.crop_url
       : currentProduct.studio_crop_url;
 
+  const galleryCandidates = Array.from(
+    new Set([webImg, ...(currentProduct.web_image_candidates || [])].filter(Boolean) as string[])
+  ).slice(0, 8);
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-          <div>
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50">
+          <div className="min-w-0">
             <div className="text-xs font-mono text-indigo-600 font-semibold">
-              {currentProduct.sku} • שורה {currentProduct.shelf_row}
+              {currentProduct.sku} • {c.rowLabel} {currentProduct.shelf_row}
             </div>
-            <h2 className="text-lg font-extrabold text-slate-900">{t.productProfileTitle}</h2>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              {t.productProfileTitle}
+            </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onOpenSharePage(currentProduct)}
-              className="text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5 transition"
+              className="min-h-[40px] text-xs font-bold px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5 transition"
             >
               <Share2 className="w-3.5 h-3.5" />
-              דף מוצר לשיתוף
+              <span className="hidden sm:inline">{c.sharePage}</span>
             </button>
             <button
               type="button"
@@ -149,329 +277,300 @@ export const ProductModal: React.FC<Props> = ({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left column: Image selector + Web search */}
+        <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Column: Photo Gallery & Web Search */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="aspect-square bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden flex items-center justify-center p-3">
+            <div className="aspect-square rounded-2xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center p-4 shadow-sm">
               <img
-                src={previewUrl || getActiveProductImage(currentProduct)}
+                src={previewUrl}
                 alt={title}
-                className="max-w-full max-h-full object-contain rounded-xl"
+                className="max-h-full max-w-full object-contain"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = currentProduct.studio_crop_url;
+                }}
               />
             </div>
 
+            {/* Mode Switcher */}
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: "studio", label: "סטודיו נקי", img: currentProduct.studio_crop_url },
-                  { id: "crop", label: "חיתוך מדף", img: currentProduct.crop_url },
-                  { id: "web", label: "קטלוג רשת", img: webImg || "" },
+                  { id: "web", label: c.webLbl, disabled: !webImg },
+                  { id: "studio", label: c.studioLbl, disabled: false },
+                  { id: "crop", label: c.cropLbl, disabled: false },
                 ] as const
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
-                  disabled={opt.id === "web" && !webImg}
+                  disabled={opt.disabled}
                   onClick={() => setSelectedMode(opt.id)}
-                  className={`p-2 rounded-xl border text-center transition ${
+                  className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-bold border transition ${
                     selectedMode === opt.id
-                      ? "border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/20"
-                      : "border-slate-200 hover:border-slate-300"
-                  } ${opt.id === "web" && !webImg ? "opacity-40 cursor-not-allowed" : ""}`}
+                      ? "bg-indigo-600 border-indigo-600 text-white shadow-sm"
+                      : opt.disabled
+                      ? "bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed"
+                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                  }`}
                 >
-                  <div className="h-14 rounded-lg bg-white overflow-hidden mb-1 flex items-center justify-center">
-                    {opt.img ? (
-                      <img src={opt.img} alt={opt.label} className="max-h-full object-contain" />
-                    ) : (
-                      <Globe className="w-5 h-5 text-slate-300" />
-                    )}
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-700">{opt.label}</span>
+                  {opt.label}
                 </button>
               ))}
             </div>
 
-            {/* Live Web Search Enrichment Box */}
-            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 space-y-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                חיפוש מוצר ותמונות קטלוג ברשת
+            {/* Official Web Photo Gallery */}
+            {galleryCandidates.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">{c.pickPhotoTitle}</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {galleryCandidates.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setWebImg(imgUrl);
+                        setSelectedMode("web");
+                      }}
+                      className={`aspect-square rounded-xl border-2 bg-white p-1 overflow-hidden transition ${
+                        selectedMode === "web" && webImg === imgUrl
+                          ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                          : "border-slate-200 hover:border-indigo-300"
+                      }`}
+                    >
+                      <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex gap-1.5">
+            )}
+
+            {/* Re-Search Web Box */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-indigo-600" />
+                {c.searchTitle}
+              </div>
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleCustomEnrich()}
-                  placeholder="לדוגמה: Nivea Men Cool Kick 150ml"
-                  className="flex-1 text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  dir="auto"
+                  placeholder={c.searchPlaceholder}
+                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs"
+                  dir="ltr"
                 />
                 <button
                   type="button"
                   onClick={handleCustomEnrich}
                   disabled={enriching}
-                  className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-60 flex items-center gap-1 transition"
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
                 >
-                  {enriching ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Search className="w-3.5 h-3.5" />
-                  )}
-                  חפש
+                  {enriching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                  {c.searchBtn}
                 </button>
               </div>
+            </div>
 
-              {currentProduct.web_image_candidates.length > 0 && (
-                <div>
-                  <div className="text-[11px] text-slate-500 mb-1.5">
-                    בחר תמונת קטלוג מהרשת:
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {currentProduct.web_image_candidates.map((url, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          setWebImg(url);
-                          setSelectedMode("web");
-                        }}
-                        className={`aspect-square rounded-lg border bg-white p-1 overflow-hidden transition ${
-                          webImg === url && selectedMode === "web"
-                            ? "border-emerald-500 ring-2 ring-emerald-500/30"
-                            : "border-slate-200 hover:border-indigo-400"
-                        }`}
-                      >
-                        <img
-                          src={url}
-                          alt={`candidate-${idx}`}
-                          className="w-full h-full object-contain"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {currentProduct.web_matches.length > 0 && (
-                <div className="space-y-1.5 max-h-36 overflow-y-auto pt-1">
-                  {currentProduct.web_matches.map((m, idx) => (
+            {/* Verified Official Retail Sources */}
+            {currentProduct.web_matches.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold text-slate-700">{c.sourcesTitle}</div>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {currentProduct.web_matches.slice(0, 5).map((m, idx) => (
                     <a
                       key={idx}
                       href={m.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="block p-2 rounded-xl bg-white border border-slate-200/80 hover:border-indigo-300 transition"
+                      className="block p-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 bg-white transition"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-indigo-700 truncate">
-                          {m.title}
-                        </span>
-                        <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+                      <div className="text-xs font-bold text-indigo-700 flex items-center justify-between gap-1">
+                        <span className="truncate">{m.title}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
                       </div>
-                      {m.snippet && (
-                        <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{m.snippet}</p>
-                      )}
+                      {m.snippet && <div className="text-[11px] text-slate-500 mt-0.5 truncate">{m.snippet}</div>}
                     </a>
                   ))}
                 </div>
-              )}
-            </div>
-
-            {(currentProduct.ocr_raw_text || currentProduct.price_tag_text) && (
-              <div className="text-[11px] bg-amber-50/70 border border-amber-200/70 rounded-xl p-2.5 text-amber-900 space-y-1">
-                {currentProduct.ocr_raw_text && (
-                  <div>
-                    <span className="font-bold">OCR מוצר: </span>
-                    <span dir="auto">{currentProduct.ocr_raw_text}</span>
-                  </div>
-                )}
-                {currentProduct.price_tag_text && (
-                  <div>
-                    <span className="font-bold">OCR תווית מחיר: </span>
-                    <span dir="auto">{currentProduct.price_tag_text}</span>
-                  </div>
-                )}
               </div>
             )}
           </div>
 
-          {/* Right column: Form fields */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">שם המוצר</label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  dir="auto"
-                />
-              </div>
+          {/* Right Column: Editable Professional Storefront Profile */}
+          <div className="lg:col-span-7 space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{c.titleLabel}</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold"
+              />
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">מותג</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{c.brandLabel}</label>
                 <input
                   type="text"
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  dir="auto"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">וריאציה / גודל</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{c.variantLabel}</label>
                 <input
                   type="text"
                   value={variant}
                   onChange={(e) => setVariant(e.target.value)}
-                  placeholder="לדוגמה: 150ml / Cool Kick"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  dir="auto"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">קטגוריה</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{c.categoryLabel}</label>
                 <input
                   type="text"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">כמות יחידות במדף</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {c.shelfPriceLabel} ({currentProduct.shelf_currency})
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={shelfPrice}
+                  onChange={(e) => setShelfPrice(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-emerald-700 mb-1">
+                  {c.sellPriceLabel} ({currentProduct.sell_currency})
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={sellPrice}
+                  onChange={(e) => setSellPrice(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-bold"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{c.facingsLabel}</label>
                 <input
                   type="number"
                   min={1}
                   value={facingCount}
                   onChange={(e) => setFacingCount(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  מחיר מדף ({currentProduct.shelf_currency})
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={shelfPrice}
-                  onChange={(e) => setShelfPrice(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-emerald-700 mb-1">
-                  מחיר מכירה בחנות ({currentProduct.sell_currency})
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={sellPrice}
-                  onChange={(e) => setSellPrice(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  dir="ltr"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t.productProfileTitle} (Description)
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{c.summaryLabel}</label>
+              <input
+                type="text"
+                value={shortSummary}
+                onChange={(e) => setShortSummary(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{c.descLabel}</label>
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{c.highlightsLabel}</label>
+              <textarea
+                rows={3}
+                value={highlightsText}
+                onChange={(e) => setHighlightsText(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.highlightsTitle} (1 per line)
-                </label>
-                <textarea
-                  rows={3}
-                  value={highlightsText}
-                  onChange={(e) => setHighlightsText(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                <label className="block text-xs font-bold text-slate-700 mb-1">{c.howToUseLabel}</label>
+                <input
+                  type="text"
+                  value={howToUse}
+                  onChange={(e) => setHowToUse(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t.howToUseTitle}
-                  </label>
-                  <input
-                    type="text"
-                    value={howToUse}
-                    onChange={(e) => setHowToUse(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t.specsTitle}
-                  </label>
-                  <input
-                    type="text"
-                    value={specs}
-                    onChange={(e) => setSpecs(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{c.specsLabel}</label>
+                <input
+                  type="text"
+                  value={specs}
+                  onChange={(e) => setSpecs(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-700">
-                  טקסט שיווקי לשיתוף בטיקטוק / אינסטגרם / וואטסאפ
+            <div className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-200/70 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                  {c.captionLabel}
                 </label>
                 <button
                   type="button"
                   onClick={copyCaption}
-                  className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1"
+                  className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-1"
                 >
                   {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? "הועתק!" : "העתק פוסט"}
+                  {copied ? c.copied : c.copy}
                 </button>
               </div>
               <textarea
-                rows={4}
+                rows={3}
                 value={socialCaption}
                 onChange={(e) => setSocialCaption(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs"
               />
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+        <div className="px-5 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700"
           >
-            ביטול
+            {c.cancel}
           </button>
           <button
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60 flex items-center gap-1.5 shadow-sm transition"
+            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold flex items-center gap-2 shadow-sm"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            שמור שינויים
+            {c.save}
           </button>
         </div>
       </div>

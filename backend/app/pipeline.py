@@ -276,7 +276,7 @@ def run_shelf_scan_pipeline(
                 loc_title = loc.get("title", "")
                 loc_brand = loc.get("brand", "")
                 alpha_count = sum(1 for c in loc_title if c.isalpha())
-                if loc_title.startswith("מוצר מדף") or (not loc_brand and alpha_count < 4):
+                if loc_title.startswith(("מוצר מדף", "Product #")) or (not loc_brand and alpha_count < 4):
                     unidentified_boxes.append(
                         UnidentifiedBox(
                             id=f"u_{uuid.uuid4().hex[:8]}",
@@ -291,7 +291,7 @@ def run_shelf_scan_pipeline(
             title = (gem.get("title") if gem and gem.get("title") else loc.get("title")) or f"Product #{idx}"
             brand = (gem.get("brand") if gem and gem.get("brand") else loc.get("brand")) or ""
             variant = (gem.get("variant") if gem else "") or ""
-            category = (gem.get("category") if gem and gem.get("category") else loc.get("category")) or "Personal Care"
+            category = (gem.get("category") if gem and gem.get("category") else loc.get("category")) or "General Merchandise"
             short_summary = (gem.get("short_summary") if gem else "") or ""
             description = (gem.get("description") if gem else "") or ""
             highlights = (gem.get("highlights") if gem else []) or []
@@ -382,10 +382,10 @@ def run_shelf_scan_pipeline(
                 )
             )
 
-    # Post-enrichment filter: if an item has NO brand AND NO web match at all, move it to unidentified_boxes
+    # Post-enrichment filter: on multi-item shelf photos, move completely unrecognized items to unidentified_boxes
     verified_products: List[ProductItem] = []
     for p in products:
-        if not p.brand and not p.web_matches and not p.web_image_url:
+        if len(products) > 1 and not p.brand and not p.web_matches and not p.web_image_url:
             unidentified_boxes.append(
                 UnidentifiedBox(
                     id=f"u_{uuid.uuid4().hex[:8]}",

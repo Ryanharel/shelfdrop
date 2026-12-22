@@ -956,7 +956,7 @@ def _ensure_scan_credits_unlocked(user_id: str, scan: ScanRecord, action_label: 
     ok, balance = consume_credits(
         user_id=user_id,
         cost=cost,
-        reason=f"{action_label} ({active_count} מוצרים — {scan.filename})",
+        reason=f"{action_label} ({active_count} products — {scan.filename})",
         ref_id=scan.id,
     )
     if not ok:
@@ -1170,7 +1170,7 @@ def api_export_scan(
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")
 
-    _ensure_scan_credits_unlocked(user["id"], scan, f"ייצוא קטלוג ({fmt})")
+    _ensure_scan_credits_unlocked(user["id"], scan, f"Catalog Export ({fmt})")
 
     base_url = _get_base_url(request)
     fmt_low = fmt.lower()

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Coins,
   Download,
   FileSpreadsheet,
@@ -110,6 +112,28 @@ const UX_COPY = {
     ],
     btnOpenInstant: "Open My Instant Shop",
     btnOpenGuide: "See Full Store Launch Guide",
+    settingsTitle: "General Settings",
+    logoutTitle: "Sign out & switch Gmail account",
+    loadError: "Error loading workspace",
+    publishError: "Auto-publish failed",
+    exportError: "Export failed",
+    deletedSourcePhoto: "Original shelf photo permanently deleted — all extracted products remain safe!",
+    deletedScan: "Scan and all associated images permanently deleted.",
+    unlimitedFreeBadge: "∞ Unlimited Premium — Free Exports & Publishing",
+    nextStepHeader: "Your products are ready! What would you like to do next?",
+    step1Ready: (n: number) => `${n} products ready with official web photos & descriptions`,
+    step2Label: "1. Set your profit margin",
+    step3Label: "2. Choose how to sell",
+    sellInstantCta: "Sell Now in My Instant Shop",
+    sellInstantSub: "No Shopify/Shopee needed — share your live link in 60s",
+    sellExternalCta: "Upload to Store / Download CSV",
+    sellExternalSub: "Shopify, WooCommerce, Shopee, Lazada, eBay, Amazon",
+    morePricing: "More pricing & currency options",
+    hidePricing: "Hide pricing options",
+    tabScan: "Scan",
+    tabCatalog: "Catalog",
+    tabShop: "My Shop",
+    tabSell: "How to Sell",
   },
   th: {
     navMaster: "แคตตาล็อกรวม",
@@ -163,6 +187,28 @@ const UX_COPY = {
     ],
     btnOpenInstant: "เปิดหน้าร้านของฉัน",
     btnOpenGuide: "ดูคู่มือเปิดร้าน & อัปโหลด",
+    settingsTitle: "ตั้งค่าทั่วไป",
+    logoutTitle: "ออกจากระบบ / เปลี่ยนบัญชี Gmail",
+    loadError: "เกิดข้อผิดพลาดในการโหลดข้อมูล",
+    publishError: "อัปโหลดสินค้าอัตโนมัติไม่สำเร็จ",
+    exportError: "ส่งออกไฟล์ไม่สำเร็จ",
+    deletedSourcePhoto: "ลบภาพต้นฉบับออกจากเซิร์ฟเวอร์แล้ว — สินค้าทั้งหมดยังอยู่ครบปลอดภัย!",
+    deletedScan: "ลบการสแกนและภาพที่เกี่ยวข้องทั้งหมดถาวรแล้ว",
+    unlimitedFreeBadge: "∞ แพ็กเกจพรีเมียมไม่จำกัด — ส่งออกและอัปโหลดฟรีทั้งหมด",
+    nextStepHeader: "สินค้าของคุณพร้อมขายแล้ว! ขั้นตอนต่อไปเลือกวิธีขายได้เลย",
+    step1Ready: (n: number) => `พร้อมแล้ว ${n} รายการ พร้อมภาพทางการจากเว็บและคำอธิบายสินค้า`,
+    step2Label: "1. ตั้งกำไรทั้งร้านในคลิกเดียว",
+    step3Label: "2. เลือกช่องทางลงขายทันที",
+    sellInstantCta: "เปิดขายในหน้าร้านสำเร็จรูปทันที",
+    sellInstantSub: "ยังไม่มีร้านก็ขายได้เลย — ได้ลิงก์ร้านพร้อมรับออเดอร์ใน 60 วิ",
+    sellExternalCta: "อัปโหลดขึ้นร้าน / ดาวน์โหลด CSV",
+    sellExternalSub: "Shopee, Lazada, TikTok, Shopify, WooCommerce, eBay, Amazon",
+    morePricing: "ตั้งค่าราคาและอัตราแลกเปลี่ยนเพิ่มเติม",
+    hidePricing: "ซ่อนการตั้งค่าราคาเพิ่มเติม",
+    tabScan: "สแกน",
+    tabCatalog: "แคตตาล็อก",
+    tabShop: "ร้านของฉัน",
+    tabSell: "วิธีลงขาย",
   },
   he: {
     navMaster: "קטלוג מאוחד",
@@ -216,6 +262,28 @@ const UX_COPY = {
     ],
     btnOpenInstant: "פתח את החנות המובנית שלי",
     btnOpenGuide: "מדריך מלא לחיבור חנויות והעלאה",
+    settingsTitle: "הגדרות כלליות",
+    logoutTitle: "התנתק והחלף חשבון Gmail",
+    loadError: "שגיאה בטעינת המערכת",
+    publishError: "שגיאה בהעלאה אוטומטית",
+    exportError: "שגיאה בייצוא הקובץ",
+    deletedSourcePhoto: "תמונת המקור נמחקה מהשרת לצמיתות — כל המוצרים והתמונות הרשמיות נשמרו!",
+    deletedScan: "הסריקה וכל התמונות שלה נמחקו לצמיתות.",
+    unlimitedFreeBadge: "∞ מנוי פרמיום ללא הגבלה — ייצוא והעלאה חינם",
+    nextStepHeader: "המוצרים מוכנים למכירה! מה הצעד הבא שלך?",
+    step1Ready: (n: number) => `${n} מוצרים מוכנים עם תמונות רשמיות מהרשת ותיאור מקצועי`,
+    step2Label: "1. קבע רווח לכל המוצרים בלחיצה",
+    step3Label: "2. בחר איך למכור עכשיו",
+    sellInstantCta: "מכור עכשיו בחנות המובנית שלי",
+    sellInstantSub: "אין לך חנות? קבל קישור חנות מוכן להזמנות תוך 60 שניות",
+    sellExternalCta: "העלה לחנות חיצונית / הורד CSV",
+    sellExternalSub: "Shopify, WooCommerce, Shopee, Lazada, eBay, Amazon, TikTok",
+    morePricing: "אפשרויות תמחור ומטבע מתקדמות",
+    hidePricing: "הסתר אפשרויות תמחור",
+    tabScan: "סריקה",
+    tabCatalog: "קטלוג",
+    tabShop: "החנות שלי",
+    tabSell: "איך מוכרים",
   },
 } as const;
 
@@ -263,11 +331,13 @@ export default function App() {
   // Filters & bulk ±% pricing controls
   const [searchTerm, setSearchTerm] = useState("");
   const [rowFilter, setRowFilter] = useState<number | "all">("all");
-  const [catFilter, setCatFilter] = useState<string>("הכל");
+  const [catFilter, setCatFilter] = useState<string>("__ALL__");
   const [exchangeDraft, setExchangeDraft] = useState<string>("0.11");
   const [adjustDraft, setAdjustDraft] = useState<number>(25);
   const [roundingDraft, setRoundingDraft] = useState<RoundingMode>("whole");
   const [applyingPricing, setApplyingPricing] = useState(false);
+  const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
+  const [showSellPanel, setShowSellPanel] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -316,7 +386,7 @@ export default function App() {
     syncPricingDrafts(master);
     setView("workspace");
     setRowFilter("all");
-    setCatFilter("הכל");
+    setCatFilter("__ALL__");
     setSearchTerm("");
   };
 
@@ -369,7 +439,7 @@ export default function App() {
       } catch (err) {
         setStatusBanner({
           kind: "err",
-          text: err instanceof Error ? err.message : "שגיאה בטעינת המערכת",
+          text: err instanceof Error ? err.message : ux.loadError,
         });
       } finally {
         setAuthChecked(true);
@@ -411,7 +481,7 @@ export default function App() {
     setIsMasterCatalog(false);
     syncPricingDrafts(data);
     setRowFilter("all");
-    setCatFilter("הכל");
+    setCatFilter("__ALL__");
     setSearchTerm("");
     setStorefrontProduct(null);
   };
@@ -635,7 +705,7 @@ export default function App() {
       if (!handleCreditError(err)) {
         setStatusBanner({
           kind: "err",
-          text: err instanceof Error ? err.message : "שגיאה בהעלאה אוטומטית",
+          text: err instanceof Error ? err.message : ux.publishError,
         });
       }
     } finally {
@@ -662,7 +732,7 @@ export default function App() {
       if (!handleCreditError(err)) {
         setStatusBanner({
           kind: "err",
-          text: err instanceof Error ? err.message : "שגיאה בייצוא הקובץ",
+          text: err instanceof Error ? err.message : ux.exportError,
         });
       }
     } finally {
@@ -720,6 +790,14 @@ export default function App() {
     replaceProductInState(updated);
   };
 
+  const handleSelectWebImage = async (product: ProductItem, url: string) => {
+    const updated = await api.updateProduct(product.id, {
+      web_image_url: url,
+      selected_image_mode: "web",
+    });
+    replaceProductInState(updated);
+  };
+
   const handleTogglePublish = async (product: ProductItem) => {
     const updated = await api.updateProduct(product.id, { published: !product.published });
     replaceProductInState(updated);
@@ -731,7 +809,7 @@ export default function App() {
     setActiveScan(updated);
     setStatusBanner({
       kind: "ok",
-      text: "Original shelf photo permanently deleted from server — all extracted products remain intact!",
+      text: ux.deletedSourcePhoto,
     });
   };
 
@@ -746,7 +824,7 @@ export default function App() {
         setActiveScan(null);
       }
     }
-    setStatusBanner({ kind: "ok", text: "Scan and all associated image files permanently deleted." });
+    setStatusBanner({ kind: "ok", text: ux.deletedScan });
   };
 
   const handleDeleteProduct = async (product: ProductItem) => {
@@ -775,8 +853,8 @@ export default function App() {
   }, [activeScan]);
 
   const categoriesAvailable = useMemo(() => {
-    if (!activeScan) return ["הכל"];
-    return ["הכל", ...Array.from(new Set(activeScan.products.map((p) => p.category)))];
+    if (!activeScan) return ["__ALL__"];
+    return ["__ALL__", ...Array.from(new Set(activeScan.products.map((p) => p.category)))];
   }, [activeScan]);
 
   const filteredProducts = useMemo(() => {
@@ -784,7 +862,7 @@ export default function App() {
     const q = searchTerm.trim().toLowerCase();
     return activeScan.products.filter((p) => {
       if (rowFilter !== "all" && p.shelf_row !== rowFilter) return false;
-      if (catFilter !== "הכל" && p.category !== catFilter) return false;
+      if (catFilter !== "__ALL__" && p.category !== catFilter) return false;
       if (q) {
         const hay = `${p.title} ${p.brand} ${p.variant} ${p.category} ${p.ocr_raw_text}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -868,7 +946,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 pb-20 sm:pb-0">
+    <div className="min-h-screen flex flex-col bg-slate-50 pb-24 md:pb-0">
       {/* Hidden file inputs: Multi-Photo Batch Upload (10+ at once) + Direct Mobile Rear Camera */}
       <input
         ref={fileInputRef}
@@ -980,36 +1058,36 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <LanguageSwitcher />
 
-            {/* Smartphone Camera Button */}
+            {/* Desktop Camera & Upload Buttons (on mobile these live cleanly in the main action card & bottom nav) */}
             <button
               onClick={() => cameraInputRef.current?.click()}
               disabled={scanning}
-              className="px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+              className="hidden md:flex px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-xs font-bold items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
             >
               <Smartphone className="w-4 h-4" />
-              <span className="hidden sm:inline">{t.btnCamera}</span>
+              <span>{t.btnCamera}</span>
             </button>
 
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={scanning}
-              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+              className="hidden md:flex px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
             >
               <Upload className="w-4 h-4" />
-              <span className="hidden md:inline">{t.btnUpload}</span>
+              <span className="hidden lg:inline">{t.btnUpload}</span>
             </button>
 
-            {/* Credits Wallet Pill */}
+            {/* Credits / Unlimited PRO Wallet Pill */}
             {wallet && (
               <button
                 onClick={() => {
                   setBillingShortfall(null);
                   setShowBilling(true);
                 }}
-                className={`px-3 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 transition ${
+                className={`px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-black flex items-center gap-1 transition shrink-0 ${
                   wallet.plan_name === "unlimited"
                     ? "border-violet-300 bg-gradient-to-r from-violet-50 to-fuchsia-50 hover:from-violet-100 hover:to-fuchsia-100 text-violet-900"
                     : "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950"
@@ -1018,12 +1096,12 @@ export default function App() {
               >
                 {wallet.plan_name === "unlimited" ? (
                   <>
-                    <Sparkles className="w-4 h-4 text-violet-600" />
+                    <Sparkles className="w-3.5 h-3.5 text-violet-600" />
                     <span>∞ PRO</span>
                   </>
                 ) : (
                   <>
-                    <Coins className="w-4 h-4 text-amber-600" />
+                    <Coins className="w-3.5 h-3.5 text-amber-600" />
                     <span>{wallet.credits_balance}</span>
                     <span className="hidden sm:inline font-bold">{t.btnCredits}</span>
                   </>
@@ -1033,7 +1111,7 @@ export default function App() {
 
             <button
               onClick={() => setShowIntegrations(true)}
-              className="px-2.5 sm:px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-800 flex items-center gap-1.5 transition"
+              className="hidden md:flex px-2.5 sm:px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-800 items-center gap-1.5 transition"
               title={t.btnApis}
             >
               <Plug className="w-4 h-4 text-indigo-600" />
@@ -1045,14 +1123,14 @@ export default function App() {
 
             <button
               onClick={() => setShowSettings(true)}
-              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
-              title="הגדרות כלליות"
+              className="hidden md:flex p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
+              title={ux.settingsTitle}
             >
               <Settings className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-1 bg-slate-100 rounded-xl px-2 py-1.5 border border-slate-200">
-              <User className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <div className="flex items-center gap-1 bg-slate-100 rounded-xl px-2 py-1.5 border border-slate-200 shrink-0">
+              <User className="w-3.5 h-3.5 text-indigo-600 shrink-0 hidden sm:block" />
               <span
                 className="text-xs font-semibold text-slate-700 max-w-[120px] truncate hidden lg:inline"
                 dir="ltr"
@@ -1063,9 +1141,9 @@ export default function App() {
               <button
                 onClick={handleLogout}
                 className="p-1 rounded-lg hover:bg-rose-100 text-slate-500 hover:text-rose-600 transition"
-                title="התנתק והחלף חשבון Gmail"
+                title={ux.logoutTitle}
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -1076,7 +1154,7 @@ export default function App() {
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
         {statusBanner && (
           <div
-            className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+            className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 ${
               statusBanner.kind === "ok"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                 : "bg-rose-50 border-rose-200 text-rose-800"
@@ -1091,59 +1169,6 @@ export default function App() {
             </button>
           </div>
         )}
-
-        {/* Mobile / Tablet Quick Tabs (always visible below lg so mobile sellers can reach My Store, Master Catalog & Guide in 1 tap) */}
-        <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1">
-          <button
-            onClick={() => {
-              setView("workspace");
-              setIsMasterCatalog(false);
-              setStorefrontProduct(null);
-            }}
-            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${
-              view === "workspace" && !isMasterCatalog
-                ? "bg-indigo-600 border-indigo-600 text-white"
-                : "bg-white border-slate-200 text-slate-700"
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            {t.tabStudio}
-          </button>
-          {scans.length > 0 && (
-            <button
-              onClick={openMasterCatalog}
-              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${
-                view === "workspace" && isMasterCatalog
-                  ? "bg-indigo-600 border-indigo-600 text-white"
-                  : "bg-white border-slate-200 text-slate-700"
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              {ux.navMaster} ({scans.length})
-            </button>
-          )}
-          <button
-            onClick={() => {
-              setView("my_store");
-              setStorefrontProduct(null);
-            }}
-            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${
-              view === "my_store"
-                ? "bg-indigo-600 border-indigo-600 text-white"
-                : "bg-white border-slate-200 text-slate-700"
-            }`}
-          >
-            <Store className="w-3.5 h-3.5" />
-            {ux.navMyStore}
-          </button>
-          <button
-            onClick={() => setShowLaunchGuide(true)}
-            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border bg-indigo-50 border-indigo-200 text-indigo-700"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-            {ux.navGuide}
-          </button>
-        </div>
 
         {scanning && (
           <div className="p-5 rounded-3xl bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg space-y-3">
@@ -1205,23 +1230,23 @@ export default function App() {
                   <div className="text-xs text-slate-500 mt-0.5">{t.dropSub}</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
                 <button
                   type="button"
                   disabled={scanning}
                   onClick={() => cameraInputRef.current?.click()}
-                  className="flex-1 sm:flex-none py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
+                  className="min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition"
                 >
-                  <Smartphone className="w-4 h-4" />
+                  <Smartphone className="w-4 h-4 shrink-0" />
                   {t.btnOpenCam}
                 </button>
                 <button
                   type="button"
                   disabled={scanning}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 sm:flex-none py-2.5 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  className="min-h-[46px] px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-bold flex items-center justify-center gap-2 transition"
                 >
-                  <Upload className="w-4 h-4" />
+                  <Upload className="w-4 h-4 shrink-0" />
                   {t.btnPickFile}
                 </button>
               </div>
@@ -1293,43 +1318,70 @@ export default function App() {
         {/* Active Scan Workspace */}
         {activeScan && view === "workspace" && (
           <>
-            {/* Bulk ±% Pricing Control Panel */}
-            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                      adjustDraft < 0
-                        ? "bg-amber-100 text-amber-700"
-                        : adjustDraft > 0
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {adjustDraft < 0 ? (
-                      <TrendingDown className="w-4 h-4" />
-                    ) : adjustDraft > 0 ? (
-                      <TrendingUp className="w-4 h-4" />
-                    ) : (
-                      <Percent className="w-4 h-4" />
-                    )}
+            {/* Crystal-Clear Guided "What To Do Next?" Action Hub */}
+            <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+              {/* Top Ready Status Banner */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-xs font-extrabold text-slate-900">
-                      {t.pricingPanelTitle}
+                    <div className="text-sm sm:text-base font-black text-slate-900">
+                      {ux.nextStepHeader}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                      {ux.step1Ready(activeScan.products.length)}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={handleEnrichAll}
+                  disabled={enrichingAll}
+                  className="min-h-[42px] px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition shrink-0"
+                >
+                  {enrichingAll ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Globe className="w-4 h-4" />
+                  )}
+                  {t.btnEnrichAll}
+                </button>
+              </div>
+
+              {/* Step 1: Simple 1-Tap Profit Margin */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs sm:text-sm font-black text-slate-900">
+                      {ux.step2Label}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      (
                       {adjustDraft === 0
                         ? t.pricingExact
                         : adjustDraft > 0
                         ? t.pricingHigher(adjustDraft)
                         : t.pricingLower(adjustDraft)}
-                    </div>
+                      )
+                    </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedPricing((v) => !v)}
+                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 py-1"
+                  >
+                    {showAdvancedPricing ? ux.hidePricing : ux.morePricing}
+                    {showAdvancedPricing ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {PRICE_PRESETS.map((pct) => {
+                <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-2">
+                  {[0, 20, 35, 50].map((pct) => {
                     const active = adjustDraft === pct;
                     return (
                       <button
@@ -1339,305 +1391,386 @@ export default function App() {
                           setAdjustDraft(pct);
                           applyBulkPricing(pct);
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                        className={`min-h-[42px] px-3 sm:px-4 rounded-xl text-sm font-extrabold border transition ${
                           active
-                            ? pct < 0
-                              ? "bg-amber-500 border-amber-500 text-white shadow-sm"
-                              : pct > 0
+                            ? pct > 0
                               ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
                               : "bg-slate-900 border-slate-900 text-white shadow-sm"
-                            : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                            : "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100"
                         }`}
                       >
-                        {pct > 0 ? `+${pct}%` : `${pct}%`}
+                        {pct > 0 ? `+${pct}%` : "0%"}
                       </button>
                     );
                   })}
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
-                <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                  <span className="text-[11px] font-bold text-amber-700">-80%</span>
-                  <input
-                    type="range"
-                    min={-80}
-                    max={200}
-                    step={5}
-                    value={Math.max(-80, Math.min(200, adjustDraft))}
-                    onChange={(e) => setAdjustDraft(Number(e.target.value))}
-                    className="flex-1 accent-indigo-600"
-                  />
-                  <span className="text-[11px] font-bold text-emerald-700">+200%</span>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="font-semibold text-slate-600">{t.changePct}</span>
-                  <input
-                    type="number"
-                    min={-90}
-                    max={500}
-                    value={adjustDraft}
-                    onChange={(e) => setAdjustDraft(Number(e.target.value))}
-                    className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold text-center"
-                    dir="ltr"
-                  />
+                  {activeScan.products.some((p) => p.market_price && p.market_price > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => handlePriceByMarket(-5)}
+                      disabled={applyingMarketPrice}
+                      className="col-span-4 sm:col-span-1 min-h-[42px] px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                    >
+                      {applyingMarketPrice ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <TrendingDown className="w-4 h-4" />
+                      )}
+                      {lang === "he"
+                        ? "-5% מתחת למחיר השוק"
+                        : lang === "th"
+                        ? "ตั้งราคาต่ำกว่าตลาด -5%"
+                        : "Beat Online Market (-5%)"}
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="font-semibold text-slate-600">
-                    {t.rateLabel} ({activeScan.shelf_currency}→{activeScan.sell_currency}):
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={exchangeDraft}
-                    onChange={(e) => setExchangeDraft(e.target.value)}
-                    className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-center"
-                    dir="ltr"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExchangeDraft("1");
-                      applyBulkPricing(adjustDraft, 1.0, roundingDraft, true);
-                    }}
-                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700"
-                  >
-                    {t.sameCurrencyBtn}
-                  </button>
-                </div>
+                {/* Collapsible Advanced Pricing Controls */}
+                {showAdvancedPricing && (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 mt-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {PRICE_PRESETS.map((pct) => {
+                        const active = adjustDraft === pct;
+                        return (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => {
+                              setAdjustDraft(pct);
+                              applyBulkPricing(pct);
+                            }}
+                            className={`min-h-[36px] px-3 rounded-lg text-xs font-bold border transition ${
+                              active
+                                ? pct < 0
+                                  ? "bg-amber-500 border-amber-500 text-white"
+                                  : pct > 0
+                                  ? "bg-emerald-600 border-emerald-600 text-white"
+                                  : "bg-slate-900 border-slate-900 text-white"
+                                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            {pct > 0 ? `+${pct}%` : `${pct}%`}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                <select
-                  value={roundingDraft}
-                  onChange={(e) => setRoundingDraft(e.target.value as RoundingMode)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white"
-                >
-                  <option value="whole">{t.roundWhole}</option>
-                  <option value="dot90">{t.round90}</option>
-                  <option value="exact">{t.roundExact}</option>
-                </select>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                        <span className="text-xs font-bold text-amber-700">-80%</span>
+                        <input
+                          type="range"
+                          min={-80}
+                          max={200}
+                          step={5}
+                          value={Math.max(-80, Math.min(200, adjustDraft))}
+                          onChange={(e) => setAdjustDraft(Number(e.target.value))}
+                          className="flex-1 accent-indigo-600"
+                        />
+                        <span className="text-xs font-bold text-emerald-700">+200%</span>
+                      </div>
 
-                <button
-                  onClick={() => applyBulkPricing()}
-                  disabled={applyingPricing}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition"
-                >
-                  {applyingPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  {t.applyAllBtn(activeScan.products.length)}
-                </button>
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-slate-600">{t.changePct}</span>
+                        <input
+                          type="number"
+                          min={-90}
+                          max={500}
+                          value={adjustDraft}
+                          onChange={(e) => setAdjustDraft(Number(e.target.value))}
+                          className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-center bg-white"
+                          dir="ltr"
+                        />
+                      </div>
 
-                {activeScan.products.some((p) => p.market_price && p.market_price > 0) && (
-                  <button
-                    type="button"
-                    onClick={() => handlePriceByMarket(-5)}
-                    disabled={applyingMarketPrice}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    {applyingMarketPrice ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <TrendingDown className="w-3.5 h-3.5" />
-                    )}
-                    {lang === "he"
-                      ? "-5% מתחת למחיר השוק"
-                      : lang === "th"
-                      ? "ตั้งราคาต่ำกว่าตลาด -5%"
-                      : "Beat Online Market (-5%)"}
-                  </button>
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-slate-600">
+                          {t.rateLabel} ({activeScan.shelf_currency}→{activeScan.sell_currency}):
+                        </span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={exchangeDraft}
+                          onChange={(e) => setExchangeDraft(e.target.value)}
+                          className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-center bg-white"
+                          dir="ltr"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExchangeDraft("1");
+                            applyBulkPricing(adjustDraft, 1.0, roundingDraft, true);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                        >
+                          {t.sameCurrencyBtn}
+                        </button>
+                      </div>
+
+                      <select
+                        value={roundingDraft}
+                        onChange={(e) => setRoundingDraft(e.target.value as RoundingMode)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white"
+                      >
+                        <option value="whole">{t.roundWhole}</option>
+                        <option value="dot90">{t.round90}</option>
+                        <option value="exact">{t.roundExact}</option>
+                      </select>
+
+                      <button
+                        onClick={() => applyBulkPricing()}
+                        disabled={applyingPricing}
+                        className="min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                      >
+                        {applyingPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        {t.applyAllBtn(activeScan.products.length)}
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
-            </section>
 
-            {/* Auto-Publish (API) + Pay-Per-Upload Cost Indicator + Exports */}
-            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-slate-600 flex items-center gap-1.5">
-                  <Coins className="w-3.5 h-3.5 text-amber-600" />
-                  {wallet?.plan_name === "unlimited" ? (
-                    <span className="text-violet-700 font-extrabold">
-                      ∞ Unlimited Premium — Free Exports & Publishing
-                    </span>
-                  ) : activeScan.export_unlocked ? (
-                    <span className="text-emerald-700">{t.unlockedMsg}</span>
-                  ) : (
-                    <span>{t.costLine(activePublishedCount)}</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1">
-                    <Rocket className="w-4 h-4 text-indigo-600" />
-                    {t.autoPublishLabel}
+              {/* Step 2: Two HUGE Unmistakable Selling Paths */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-black text-slate-900">
+                    {ux.step3Label}
                   </span>
-
-                  <button
-                    onClick={() => handlePublishPlatform("shopify")}
-                    disabled={publishingPlatform !== null}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                      integrations?.shopify_ready
-                        ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
-                        : "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
-                    }`}
-                  >
-                    {publishingPlatform === "shopify" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                    <Coins className="w-3.5 h-3.5 text-amber-600" />
+                    {wallet?.plan_name === "unlimited" ? (
+                      <span className="text-violet-700 font-extrabold">
+                        {ux.unlimitedFreeBadge}
+                      </span>
+                    ) : activeScan.export_unlocked ? (
+                      <span className="text-emerald-700">{t.unlockedMsg}</span>
                     ) : (
-                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>{t.costLine(activePublishedCount)}</span>
                     )}
-                    {integrations?.shopify_ready ? ux.publishShopifyBtn : ux.connectShopifyBtn}
-                  </button>
-
-                  <button
-                    onClick={() => handlePublishPlatform("woocommerce")}
-                    disabled={publishingPlatform !== null}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                      integrations?.woo_ready
-                        ? "bg-violet-600 border-violet-600 text-white hover:bg-violet-700"
-                        : "bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100"
-                    }`}
-                  >
-                    {publishingPlatform === "woocommerce" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Rocket className="w-3.5 h-3.5" />
-                    )}
-                    {integrations?.woo_ready ? ux.publishWooBtn : ux.connectWooBtn}
-                  </button>
-
-                  <button
-                    onClick={() => handlePublishPlatform("webhook")}
-                    disabled={publishingPlatform !== null}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                      integrations?.webhook_ready
-                        ? "bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700"
-                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {publishingPlatform === "webhook" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Plug className="w-3.5 h-3.5" />
-                    )}
-                    {integrations?.webhook_ready
-                      ? ux.sendWebhookBtn(integrations.webhook_platform_label)
-                      : ux.connectWebhookBtn}
-                  </button>
+                  </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Path A: Built-In Instant Shop (For Sellers With NO Store) */}
                   <button
-                    onClick={handleEnrichAll}
-                    disabled={enrichingAll}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    {enrichingAll ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Globe className="w-3.5 h-3.5" />
-                    )}
-                    {t.btnEnrichAll}
-                  </button>
-
-                  <button
-                    onClick={() => handleExportDownload("shopify")}
-                    disabled={exportingFmt !== null}
-                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
-                  >
-                    {exportingFmt === "shopify" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5 text-emerald-600" />
-                    )}
-                    Shopify CSV
-                  </button>
-
-                  <button
-                    onClick={() => handleExportDownload("woocommerce")}
-                    disabled={exportingFmt !== null}
-                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
-                  >
-                    {exportingFmt === "woocommerce" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5 text-violet-600" />
-                    )}
-                    Woo CSV
-                  </button>
-
-                  <button
-                    onClick={() => handleExportDownload("ebay")}
-                    disabled={exportingFmt !== null}
-                    className="px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1 transition"
-                  >
-                    {exportingFmt === "ebay" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5 text-blue-600" />
-                    )}
-                    eBay US CSV
-                  </button>
-
-                  <button
-                    onClick={() => handleExportDownload("amazon")}
-                    disabled={exportingFmt !== null}
-                    className="px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 text-xs font-bold flex items-center gap-1 transition"
-                  >
-                    {exportingFmt === "amazon" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5 text-amber-600" />
-                    )}
-                    Amazon CSV
-                  </button>
-
-                  <button
-                    onClick={() => handleExportDownload("shopee")}
-                    disabled={exportingFmt !== null}
-                    className="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50/70 hover:bg-orange-100 text-orange-800 text-xs font-bold flex items-center gap-1 transition"
-                  >
-                    {exportingFmt === "shopee" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5 text-orange-600" />
-                    )}
-                    Shopee / Lazada CSV
-                  </button>
-
-                  <button
-                    onClick={() => handleExportDownload("excel")}
-                    disabled={exportingFmt !== null}
-                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
-                  >
-                    {exportingFmt === "excel" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                    )}
-                    Excel
-                  </button>
-
-                  <button
-                    onClick={() => setShowLaunchGuide(true)}
-                    className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    <HelpCircle className="w-3.5 h-3.5" />
-                    {ux.launchGuideBtn}
-                  </button>
-
-                  <button
+                    type="button"
                     onClick={() => {
                       setView("my_store");
                       setStorefrontProduct(null);
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm hover:opacity-95 transition"
+                    className="min-h-[60px] p-3.5 sm:px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-start flex items-center justify-between gap-3 shadow-md transition"
                   >
-                    <Store className="w-3.5 h-3.5" />
-                    {t.btnOpenStore}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                        <Store className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-black leading-tight">
+                          {ux.sellInstantCta}
+                        </div>
+                        <div className="text-xs text-indigo-100 mt-0.5 leading-snug">
+                          {ux.sellInstantSub}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Path B: External Stores (Shopify / Shopee / eBay / Amazon / Woo) */}
+                  <button
+                    type="button"
+                    onClick={() => setShowSellPanel((v) => !v)}
+                    className={`min-h-[60px] p-3.5 sm:px-5 rounded-2xl border-2 text-start flex items-center justify-between gap-3 transition ${
+                      showSellPanel
+                        ? "bg-slate-900 border-slate-900 text-white shadow-md"
+                        : "bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          showSellPanel
+                            ? "bg-white/15 text-white"
+                            : "bg-indigo-100 text-indigo-700"
+                        }`}
+                      >
+                        <Rocket className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-black leading-tight">
+                          {ux.sellExternalCta}
+                        </div>
+                        <div
+                          className={`text-xs mt-0.5 leading-snug ${
+                            showSellPanel ? "text-slate-300" : "text-slate-500"
+                          }`}
+                        >
+                          {ux.sellExternalSub}
+                        </div>
+                      </div>
+                    </div>
+                    {showSellPanel ? (
+                      <ChevronUp className="w-5 h-5 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 shrink-0" />
+                    )}
                   </button>
                 </div>
+
+                {/* Expandable Spacious External Upload & CSV Export Panel */}
+                {showSellPanel && (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5 mt-2">
+                    <div className="space-y-2">
+                      <div className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                        <Rocket className="w-4 h-4 text-indigo-600" />
+                        {t.autoPublishLabel}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          onClick={() => handlePublishPlatform("shopify")}
+                          disabled={publishingPlatform !== null}
+                          className={`min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border transition ${
+                            integrations?.shopify_ready
+                              ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
+                              : "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                          }`}
+                        >
+                          {publishingPlatform === "shopify" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <ShoppingBag className="w-4 h-4" />
+                          )}
+                          {integrations?.shopify_ready ? ux.publishShopifyBtn : ux.connectShopifyBtn}
+                        </button>
+
+                        <button
+                          onClick={() => handlePublishPlatform("woocommerce")}
+                          disabled={publishingPlatform !== null}
+                          className={`min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border transition ${
+                            integrations?.woo_ready
+                              ? "bg-violet-600 border-violet-600 text-white hover:bg-violet-700"
+                              : "bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100"
+                          }`}
+                        >
+                          {publishingPlatform === "woocommerce" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Rocket className="w-4 h-4" />
+                          )}
+                          {integrations?.woo_ready ? ux.publishWooBtn : ux.connectWooBtn}
+                        </button>
+
+                        <button
+                          onClick={() => handlePublishPlatform("webhook")}
+                          disabled={publishingPlatform !== null}
+                          className={`min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border transition ${
+                            integrations?.webhook_ready
+                              ? "bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700"
+                              : "bg-white border-slate-300 text-slate-800 hover:bg-slate-100"
+                          }`}
+                        >
+                          {publishingPlatform === "webhook" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Plug className="w-4 h-4" />
+                          )}
+                          {integrations?.webhook_ready
+                            ? ux.sendWebhookBtn(integrations.webhook_platform_label)
+                            : ux.connectWebhookBtn}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-200">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                        <button
+                          onClick={() => handleExportDownload("shopify")}
+                          disabled={exportingFmt !== null}
+                          className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          {exportingFmt === "shopify" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4 text-emerald-600" />
+                          )}
+                          Shopify CSV
+                        </button>
+
+                        <button
+                          onClick={() => handleExportDownload("woocommerce")}
+                          disabled={exportingFmt !== null}
+                          className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          {exportingFmt === "woocommerce" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4 text-violet-600" />
+                          )}
+                          Woo CSV
+                        </button>
+
+                        <button
+                          onClick={() => handleExportDownload("shopee")}
+                          disabled={exportingFmt !== null}
+                          className="min-h-[44px] px-3 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          {exportingFmt === "shopee" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4 text-orange-600" />
+                          )}
+                          Shopee / Lazada
+                        </button>
+
+                        <button
+                          onClick={() => handleExportDownload("ebay")}
+                          disabled={exportingFmt !== null}
+                          className="min-h-[44px] px-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          {exportingFmt === "ebay" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4 text-blue-600" />
+                          )}
+                          eBay US CSV
+                        </button>
+
+                        <button
+                          onClick={() => handleExportDownload("amazon")}
+                          disabled={exportingFmt !== null}
+                          className="min-h-[44px] px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          {exportingFmt === "amazon" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4 text-amber-600" />
+                          )}
+                          Amazon CSV
+                        </button>
+
+                        <button
+                          onClick={() => handleExportDownload("excel")}
+                          disabled={exportingFmt !== null}
+                          className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          {exportingFmt === "excel" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                          )}
+                          Excel
+                        </button>
+
+                        <button
+                          onClick={() => setShowLaunchGuide(true)}
+                          className="col-span-2 min-h-[44px] px-4 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          <HelpCircle className="w-4 h-4" />
+                          {ux.launchGuideBtn}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -1692,7 +1825,7 @@ export default function App() {
                   >
                     {categoriesAvailable.map((c) => (
                       <option key={c} value={c}>
-                        {c === "הכל" ? t.allCats : c}
+                        {c === "__ALL__" ? t.allCats : c}
                       </option>
                     ))}
                   </select>
@@ -1717,6 +1850,7 @@ export default function App() {
                         onEnrich={handleEnrichSingle}
                         onGenerateStudio={handleGenerateStudioPackshot}
                         onSwitchImageMode={handleSwitchImageMode}
+                        onSelectWebImage={handleSelectWebImage}
                         onTogglePublish={handleTogglePublish}
                         onDelete={handleDeleteProduct}
                         onOpenSharePage={openSharePage}
@@ -1764,38 +1898,31 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center justify-center gap-2.5 pt-2">
               <button
                 onClick={() => cameraInputRef.current?.click()}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                className="min-h-[48px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
               >
                 <Smartphone className="w-4 h-4" />
                 {t.btnOpenCam}
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                className="min-h-[48px] px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm"
               >
                 <Upload className="w-4 h-4" />
                 {t.btnPickFile}
               </button>
               <button
                 onClick={() => setView("my_store")}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                className="min-h-[46px] px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-sm hover:bg-indigo-100 flex items-center justify-center gap-2"
               >
                 <Store className="w-4 h-4" />
                 {ux.btnOpenInstant}
               </button>
               <button
-                onClick={() => setShowIntegrations(true)}
-                className="px-4 py-2.5 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs hover:bg-indigo-100 flex items-center gap-1.5"
-              >
-                <Plug className="w-4 h-4" />
-                {t.btnApis}
-              </button>
-              <button
                 onClick={() => setShowLaunchGuide(true)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs hover:bg-slate-50 flex items-center gap-1.5"
+                className="min-h-[46px] px-4 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 flex items-center justify-center gap-2"
               >
                 <HelpCircle className="w-4 h-4 text-indigo-600" />
                 {ux.btnOpenGuide}
@@ -1805,29 +1932,69 @@ export default function App() {
         )}
       </main>
 
-      {/* Sticky Mobile Bottom Camera Bar (Smartphones only) */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+      {/* Native-Style 4-Tab Mobile Bottom Navigation Bar (Zero top-bar overlap!) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
         <button
+          type="button"
           onClick={() => cameraInputRef.current?.click()}
           disabled={scanning}
-          className="flex-1 py-2.5 rounded-xl bg-gradient-to-l from-indigo-600 to-fuchsia-600 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm"
+          className="min-h-[54px] rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white font-extrabold text-[11px] flex flex-col items-center justify-center gap-1 shadow-sm disabled:opacity-60"
         >
-          <Camera className="w-4 h-4" />
-          {t.btnCamera}
+          <Camera className="w-5 h-5" />
+          <span className="leading-none truncate max-w-full px-1">{ux.tabScan}</span>
         </button>
-        {wallet && (
-          <button
-            onClick={() => {
-              setBillingShortfall(null);
-              setShowBilling(true);
-            }}
-            className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 font-black text-xs flex items-center gap-1"
-          >
-            <Coins className="w-4 h-4 text-amber-600" />
-            {wallet.plan_name === "unlimited" ? "∞ PRO" : wallet.credits_balance}
-          </button>
-        )}
-      </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (scans.length > 1 && view === "workspace" && !isMasterCatalog) {
+              openMasterCatalog();
+            } else {
+              setView("workspace");
+              setIsMasterCatalog(false);
+              setStorefrontProduct(null);
+            }
+          }}
+          className={`min-h-[54px] rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition ${
+            view === "workspace"
+              ? "bg-indigo-50 text-indigo-700"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          <Layers className="w-5 h-5" />
+          <span className="leading-none truncate max-w-full px-1">{ux.tabCatalog}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setView("my_store");
+            setStorefrontProduct(null);
+          }}
+          className={`relative min-h-[54px] rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition ${
+            view === "my_store"
+              ? "bg-indigo-50 text-indigo-700"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          <Store className="w-5 h-5" />
+          <span className="leading-none truncate max-w-full px-1">{ux.tabShop}</span>
+          {newOrdersCount > 0 && (
+            <span className="absolute top-1 end-2 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-black">
+              {newOrdersCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowLaunchGuide(true)}
+          className="min-h-[54px] rounded-xl text-[11px] font-bold text-slate-600 hover:bg-slate-50 flex flex-col items-center justify-center gap-1 transition"
+        >
+          <HelpCircle className="w-5 h-5 text-indigo-600" />
+          <span className="leading-none truncate max-w-full px-1">{ux.tabSell}</span>
+        </button>
+      </nav>
 
       {/* Modals */}
       {editingProduct && (

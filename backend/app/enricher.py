@@ -33,6 +33,15 @@ FORM_FACTOR_GROUPS = [
     ("foundation", {"foundation", "bb cream", "cc cream", "cushion", "concealer"}),
     ("sunscreen", {"sunscreen", "sunblock", "uv", "spf"}),
     ("razor", {"razor", "blade", "shaver", "mach3"}),
+    # Apparel, footwear & accessories form factors
+    ("tshirt", {"t-shirt", "tee", "polo", "tank top", "singlet"}),
+    ("hoodie", {"hoodie", "sweatshirt", "pullover", "sweater", "cardigan"}),
+    ("jacket", {"jacket", "coat", "blazer", "windbreaker", "parka", "bomber"}),
+    ("shirt", {"button-down", "dress shirt", "blouse", "oxford shirt", "flannel"}),
+    ("dress", {"dress", "gown", "jumpsuit", "romper", "skirt"}),
+    ("pants", {"jeans", "pants", "trousers", "chinos", "leggings", "joggers", "shorts"}),
+    ("shoes", {"sneakers", "shoes", "boots", "sandals", "loafers", "heels", "trainers"}),
+    ("bag", {"handbag", "backpack", "tote", "crossbody", "shoulder bag", "wallet", "clutch"}),
 ]
 
 TRUSTED_PACKSHOT_DOMAINS = (
@@ -55,6 +64,17 @@ TRUSTED_PACKSHOT_DOMAINS = (
     "mediheal",
     "rojukiss",
     "maybelline",
+    "nike.com",
+    "adidas.",
+    "zara.net",
+    "hm.com",
+    "uniqlo.com",
+    "shopify.com",
+    "cdn.shopify.com",
+    "asos-media.",
+    "nordstrom",
+    "farfetch",
+    "sephora.",
     "gstatic.com",
     "googleusercontent.com",
 )
@@ -188,7 +208,7 @@ def _build_search_query(product: ProductItem) -> str:
     parts = []
     if product.brand and product.brand.lower() not in product.title.lower():
         parts.append(product.brand)
-    if product.title and not product.title.startswith("מוצר מדף"):
+    if product.title and not product.title.startswith(("מוצר מדף", "Product #")):
         alpha_chars = sum(1 for c in product.title if c.isalpha())
         if alpha_chars >= 3:
             parts.append(product.title)
@@ -277,32 +297,31 @@ def _search_serpapi(
                         if best_meta is None or score > best_meta["score"]:
                             best_meta = {"title": title, "image_url": thumb or None, "score": score}
 
-            # 1B: High-Res Packshots via SerpAPI Google Images (only if top match needs sharper full-size packshots)
-            if len(scored_images) < 3:
-                r_img = client.get(
-                    "https://serpapi.com/search.json",
-                    params={
-                        "engine": "google_images",
-                        "q": f"{query} product packshot",
-                        "api_key": api_key,
-                        "num": 6,
-                    },
-                )
-                if r_img.status_code == 200:
-                    for im in (r_img.json().get("images_results") or [])[:6]:
-                        orig = (im.get("original") or im.get("thumbnail") or "").strip()
-                        im_title = (im.get("title") or "").strip()
-                        ow = int(im.get("original_width") or 0)
-                        oh = int(im.get("original_height") or 0)
-                        if not orig.startswith("http"):
-                            continue
-                        if ow > 0 and (ow < 260 or oh < 260):
-                            continue
-                        sc = _score_product_match(product, im_title or query, orig)
-                        if sc >= 0.32:
-                            # Prefer crisp high-res original packshots slightly above small shopping thumbs
-                            hi_bonus = 0.08 if ow >= 500 else 0.02
-                            scored_images.append((min(1.0, sc + hi_bonus), orig))
+            # 1B: High-Res Official Gallery Packshots via SerpAPI Google Images (ALWAYS fetch multi-angle official photos!)
+            r_img = client.get(
+                "https://serpapi.com/search.json",
+                params={
+                    "engine": "google_images",
+                    "q": f"{query} official product photo",
+                    "api_key": api_key,
+                    "num": 8,
+                },
+            )
+            if r_img.status_code == 200:
+                for im in (r_img.json().get("images_results") or [])[:8]:
+                    orig = (im.get("original") or im.get("thumbnail") or "").strip()
+                    im_title = (im.get("title") or "").strip()
+                    ow = int(im.get("original_width") or 0)
+                    oh = int(im.get("original_height") or 0)
+                    if not orig.startswith("http"):
+                        continue
+                    if ow > 0 and (ow < 280 or oh < 280):
+                        continue
+                    sc = _score_product_match(product, im_title or query, orig)
+                    if sc >= 0.30:
+                        # Prefer crisp high-res official store photos above small shopping thumbnails
+                        hi_bonus = 0.10 if ow >= 500 else 0.03
+                        scored_images.append((min(1.0, sc + hi_bonus), orig))
     except Exception as exc:
         logger.debug("SerpAPI lookup failed for %r: %s", query, exc)
 

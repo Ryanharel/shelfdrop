@@ -19,6 +19,10 @@ def _best_public_image(product: ProductItem, base_url: str) -> str:
     if product.selected_image_mode == "web" and product.web_image_url:
         return product.web_image_url
     rel = product.studio_crop_url if product.selected_image_mode == "studio" else product.crop_url
+    if not rel:
+        return product.web_image_url or ""
+    if rel.startswith(("http://", "https://")):
+        return rel
     return f"{base_url.rstrip('/')}{rel}"
 
 

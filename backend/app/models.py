@@ -105,7 +105,7 @@ class ScanRecord(BaseModel):
     # Signed bulk percentage adjustment relative to shelf image price (-90% cheaper .. +300% more expensive)
     markup_percent: float = 25.0
     rounding_mode: Literal["whole", "dot90", "exact"] = "whole"
-    store_name: str = "החנות שלי"
+    store_name: str = "My Store"
     export_unlocked: bool = False
     auto_publish_summary: List[dict] = Field(default_factory=list)
     unidentified_boxes: List[UnidentifiedBox] = Field(default_factory=list)

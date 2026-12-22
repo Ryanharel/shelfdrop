@@ -16,7 +16,39 @@ def _resolve_image_url(product: ProductItem, base_url: str) -> str:
     if product.selected_image_mode == "web" and product.web_image_url:
         return product.web_image_url
     rel = product.studio_crop_url if product.selected_image_mode == "studio" else product.crop_url
+    if not rel:
+        return product.web_image_url or ""
+    if rel.startswith("http://") or rel.startswith("https://"):
+        return rel
     return f"{base_url.rstrip('/')}{rel}"
+
+
+def _resolve_gallery_urls(product: ProductItem, base_url: str, max_images: int = 5) -> list[str]:
+    primary = _resolve_image_url(product, base_url)
+    urls: list[str] = []
+    if primary:
+        urls.append(primary)
+    for cand in product.web_image_candidates or []:
+        if cand and cand.startswith("http") and cand not in urls:
+            urls.append(cand)
+        if len(urls) >= max_images:
+            break
+    return urls
+
+
+def _build_rich_html(p: ProductItem) -> str:
+    parts = [f"<p>{p.description or p.short_summary or p.title}</p>"]
+    if p.highlights:
+        lis = "".join(f"<li>{h}</li>" for h in p.highlights if h)
+        if lis:
+            parts.append(f"<ul>{lis}</ul>")
+    if p.how_to_use:
+        parts.append(f"<p><strong>How to Use / Care:</strong> {p.how_to_use}</p>")
+    if p.specs:
+        parts.append(f"<p><strong>Specs:</strong> {p.specs}</p>")
+    elif p.variant:
+        parts.append(f"<p><strong>Variant / Size:</strong> {p.variant}</p>")
+    return "".join(parts)
 
 
 def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
@@ -57,17 +89,16 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
         if not p.published:
             continue
         handle = _slugify(f"{p.title}-{p.sku}", p.id)
-        body_html = f"<p>{p.description or p.title}</p>"
-        if p.variant:
-            body_html += f"<p><strong>Variant / Size:</strong> {p.variant}</p>"
-        img_url = _resolve_image_url(p, base_url)
+        body_html = _build_rich_html(p)
+        gallery = _resolve_gallery_urls(p, base_url, max_images=5)
+        img_url = gallery[0] if gallery else ""
         compare_at = f"{p.sell_price * 1.2:.2f}" if p.sell_price > 0 else ""
         writer.writerow([
             handle,
             p.title,
             body_html,
             p.brand or scan.store_name,
-            "Health & Beauty > Personal Care",
+            p.category or "Retail",
             p.category,
             ", ".join(p.tags),
             "TRUE",
@@ -89,6 +120,12 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
             p.title,
             "active",
         ])
+        # Additional official gallery images for this product (positions 2..5)
+        for pos, extra_img in enumerate(gallery[1:], start=2):
+            writer.writerow([
+                handle, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+                extra_img, str(pos), p.title, "",
+            ])
     return buf.getvalue()
 
 
@@ -119,10 +156,7 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
     for p in scan.products:
         if not p.published:
             continue
-        img_url = _resolve_image_url(p, base_url)
-        all_imgs = [img_url]
-        if p.web_image_url and p.web_image_url not in all_imgs:
-            all_imgs.append(p.web_image_url)
+        all_imgs = _resolve_gallery_urls(p, base_url, max_images=5)
         writer.writerow([
             "simple",
             p.sku,
@@ -130,8 +164,8 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
             1,
             0,
             "visible",
-            (p.description or p.title)[:160],
-            p.description or p.title,
+            (p.short_summary or p.description or p.title)[:160],
+            _build_rich_html(p),
             1,
             max(1, p.facing_count * 5),
             f"{p.sell_price:.2f}",

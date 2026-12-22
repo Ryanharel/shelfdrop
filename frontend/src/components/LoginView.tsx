@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { api } from "../api";
-import { useI18n, type Lang } from "../i18n";
+import { LanguageSwitcher, useI18n, type Lang } from "../i18n";
 import type { UserProfile } from "../types";
 
 interface Props {
@@ -255,20 +255,23 @@ export const LoginView: React.FC<Props> = ({ onAuthenticated, onBackToLanding })
         aria-modal="true"
         className="relative w-full max-w-[420px] rounded-2xl bg-[#1b1d22] border border-[#2f333c] text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,0.65)] px-8 pt-10 pb-7 animate-modal-pop"
       >
-        {/* Close X */}
-        {onBackToLanding && (
-          <button
-            type="button"
-            onClick={onBackToLanding}
-            aria-label="Close"
-            className="absolute top-4 end-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
+        {/* Top bar: sleek Language Switcher + Close X */}
+        <div className="absolute top-3.5 inset-x-4 flex items-center justify-between">
+          <LanguageSwitcher dark />
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              aria-label="Close"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
 
         {/* Heading */}
-        <h2 className="text-[26px] font-bold tracking-tight text-center text-white mb-7">
+        <h2 className="text-[26px] font-bold tracking-tight text-center text-white mt-5 mb-6">
           {step === "email" ? c.title : c.otpTitle}
         </h2>
 

@@ -215,22 +215,28 @@ def _clean_ocr_title(ocr_text: str, brand: str, fallback_label: str, idx: int) -
         return f"{brand} {fallback_label.title()}"
     if filtered:
         return " ".join(filtered[:5])
-    return f"מוצר מדף #{idx} ({fallback_label})"
+    return f"Product #{idx} ({fallback_label})"
 
 
 def _infer_category(text: str, yolo_label: str) -> str:
     combined = f"{text} {yolo_label}".lower()
+    if any(k in combined for k in ["shirt", "tee", "hoodie", "jacket", "dress", "jeans", "pants", "trouser", "sweater", "coat", "apparel", "cotton", "denim"]):
+        return "Clothing & Apparel"
+    if any(k in combined for k in ["shoe", "sneaker", "boot", "sandal", "heel", "loafer", "nike", "adidas"]):
+        return "Footwear"
+    if any(k in combined for k in ["bag", "backpack", "handbag", "tote", "wallet", "belt", "cap", "hat", "watch", "sunglasses"]):
+        return "Bags & Accessories"
     if any(k in combined for k in ["axe", "rexona", "deodorant", "roll on", "spray", "cool kick", "black & white", "72"]):
-        return "דאודורנט וטיפוח גוף"
+        return "Deodorant & Body Care"
     if any(k in combined for k in ["wax", "taft", "gatsby", "shampoo", "hair", "organic"]):
-        return "עיצוב וטיפוח שיער"
+        return "Hair Care & Styling"
     if any(k in combined for k in ["gillette", "bic", "mach3", "shave"]):
-        return "גילוח לגבר"
+        return "Shaving & Grooming"
     if any(k in combined for k in ["mask", "mediheal", "rojukiss", "srichand", "clear nose", "acne", "foam", "serum", "bright", "smooth", "gravich", "sachet", "pouch"]):
-        return "טיפוח פנים וקוסמטיקה"
+        return "Skincare & Cosmetics"
     if any(k in combined for k in ["powder", "protex", "snake"]):
-        return "אבקות וטיפוח גוף"
-    return "טיפוח וקוסמטיקה"
+        return "Body Powder & Care"
+    return "General Merchandise"
 
 
 def analyze_products_local_ocr(
@@ -463,27 +469,33 @@ def detect_and_analyze_shelf_with_gemini(
 
     lang_name = {"en": "English", "th": "Thai", "he": "Hebrew"}.get(lang, "English")
 
-    prompt = f"""You are an expert retail computer-vision & e-commerce catalog merchandiser analyzing a store shelf photo.
-Detect EVERY distinct retail product SKU visible on the shelves (bottles, cans, jars, tubes, roll-ons, boxes, sachets, pouches, sheet masks, powders, razors, etc.).
+    prompt = f"""You are a senior e-commerce merchandiser and computer-vision specialist analyzing a retail photo.
+The photo may show:
+- A full store shelf or display rack (cosmetics, groceries, household, electronics, snacks, drinks, etc.), OR
+- Clothing, apparel, shoes, bags, or accessories (on a rack, hanger, mannequin, flat-lay, or single garment photo), OR
+- A single standalone product photo.
+
+Detect EVERY distinct sellable product SKU visible in the photo.
 
 Rules:
-1. For each distinct product SKU (if multiple identical units stand side-by-side, emit ONE item bounding the clearest front facing and set "facing_count" to the visible count):
-   - Provide tight normalized bounding box "box_2d": [ymin, xmin, ymax, xmax] with integers from 0 to 1000 strictly around that single front product unit (NOT a whole shelf row, NOT price labels).
+1. For each distinct product SKU (if identical units sit side-by-side, emit ONE item around the clearest front unit and set "facing_count" to the visible count):
+   - Provide tight normalized bounding box "box_2d": [ymin, xmin, ymax, xmax] with integers 0..1000 strictly around that single product/garment (NOT a whole shelf/rack, NOT price tags).
    - Set "status": "identified".
-   - Read exact "brand" and full commercial English "title" (so Google Shopping / SerpAPI matches the exact studio packshot!).
-   - Read the shelf price tag directly below that item in {shelf_currency} as float "shelf_price" (or null if unreadable).
-   - Generate a PROFESSIONAL e-commerce product profile in **{lang_name}**:
+   - Read the exact "brand" (if visible or clearly recognizable; leave empty string "" only if genuinely unbranded).
+   - Write an exact, highly searchable English commercial "title" (Brand + Model/Style + Garment/Product Type + Color/Variant + Size/Volume — e.g. "Nike Sportswear Club Fleece Hoodie Black" or "Nivea Men Cool Kick Deodorant Spray 150ml") so Google Shopping & Google Images find the EXACT official brand photos and retailer listings!
+   - Read the price tag if visible on/below the item in {shelf_currency} as float "shelf_price" (or null if no price tag is shown).
+   - Write a POLISHED, LUXURY E-COMMERCE PRODUCT PROFILE strictly 100% in **{lang_name}** (do NOT mix any other language into these fields):
      * "category": clean retail category in {lang_name}
-     * "short_summary": punchy 1-sentence storefront hook in {lang_name}
-     * "description": persuasive 2-3 sentence e-commerce description in {lang_name}
-     * "highlights": array of 3 concise key benefits/features in {lang_name}
-     * "how_to_use": short 1-sentence usage guide in {lang_name}
-     * "specs": concise key specs (volume/size, formula/target) in {lang_name}
+     * "short_summary": compelling 1-sentence storefront hook in {lang_name}
+     * "description": clear, persuasive 2-3 sentence professional retail product description in {lang_name} (describe fit/material/finish for clothing, or formula/benefits for beauty/goods)
+     * "highlights": array of 3-4 crisp, specific buyer benefits/features in {lang_name}
+     * "how_to_use": practical care/styling guide (for apparel/shoes) OR usage directions (for products) in {lang_name}
+     * "specs": concise structured specs (e.g. Fabric/Material, Color, Fit/Size, or Volume) in {lang_name}
    - Assign a lowercase canonical "duplicate_group" slug.
-2. For any product on the shelf that is TOO BLURRY, heavily cut off, or whose brand/name CANNOT be reliably identified online:
+2. For any product that is TOO BLURRY, heavily cut off, or impossible to recognize reliably:
    - Emit it with "status": "unidentified", its "box_2d", and brief "reason" (e.g. "blurry_or_obstructed").
-3. COMPLETELY IGNORE yellow promo cards, price tag strips, shelf dividers, empty spaces, and background people.
-4. Scan systematically shelf row by shelf row (top to bottom, left to right). Aim for up to 35 clearest distinct SKUs so every major product on the shelf is captured cleanly.
+3. COMPLETELY IGNORE yellow promo signs, price tag strips, shelf dividers, hangers alone, walls, and background people.
+4. Scan systematically top to bottom, left to right (up to 30 clearest distinct SKUs). If it is a single clothing item or single product photo, emit 1 rich, ultra-detailed item tightly bounding that item!
 
 Return STRICT JSON only:
 {{
@@ -491,19 +503,19 @@ Return STRICT JSON only:
     {{
       "status": "identified",
       "reason": "",
-      "box_2d": [280, 120, 440, 210],
-      "facing_count": 2,
-      "brand": "Nivea Men",
-      "title": "Nivea Men Cool Kick Anti-Perspirant Deodorant Spray 150ml",
-      "variant": "Cool Kick 150ml",
-      "category": "Deodorant & Body Care",
-      "shelf_price": 169.0,
+      "box_2d": [120, 180, 880, 820],
+      "facing_count": 1,
+      "brand": "Nike",
+      "title": "Nike Sportswear Club Fleece Pullover Hoodie Black",
+      "variant": "Black Cotton Fleece",
+      "category": "Men's Apparel",
+      "shelf_price": 1890.0,
       "short_summary": "...",
       "description": "...",
       "highlights": ["...", "...", "..."],
       "how_to_use": "...",
-      "specs": "150ml Spray | 48H Protection",
-      "duplicate_group": "nivea-men-cool-kick-spray-150ml"
+      "specs": "80% Cotton / 20% Polyester | Regular Fit | Black",
+      "duplicate_group": "nike-club-fleece-hoodie-black"
     }}
   ]
 }}"""
