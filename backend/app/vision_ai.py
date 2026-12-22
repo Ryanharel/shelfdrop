@@ -22,7 +22,7 @@ GEMINI_FALLBACK_MODELS = [
 ]
 
 
-def _make_genai_client(api_key: str, timeout_ms: int = 35000):
+def _make_genai_client(api_key: str, timeout_ms: int = 20000):
     from google import genai
     from google.genai import types
 

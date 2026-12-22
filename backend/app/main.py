@@ -15,6 +15,12 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+# Prevent httpx/httpcore from logging query-string API keys (e.g., SerpAPI api_key=...) in server logs
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("primp").setLevel(logging.WARNING)
+logging.getLogger("ddgs").setLevel(logging.WARNING)
+
 from .auth import (
     SESSION_COOKIE_NAME,
     create_and_send_otp,
@@ -1197,7 +1203,7 @@ def api_export_scan(
         raise HTTPException(status_code=400, detail="Unsupported export format")
 
     return Response(
-        content=csv_text.encode("utf-8"),
+        content=csv_text.lstrip("\ufeff").encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1311,7 +1317,7 @@ def api_export_master_catalog(
         raise HTTPException(status_code=400, detail="Unsupported export format")
 
     return Response(
-        content=csv_text.encode("utf-8"),
+        content=csv_text.lstrip("\ufeff").encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1485,7 +1491,29 @@ def api_public_create_order(store_slug: str, body: PublicOrderCreateBody):
 
     scans = list_user_scans(profile["user_id"])
     effective_currency = scans[0].sell_currency if scans else (profile["currency"] or "USD")
-    total = sum(max(1, it.quantity) * max(0.0, it.unit_price) for it in body.items)
+
+    # Enforce server-side canonical catalog prices so buyers cannot tamper with unit_price in the request
+    catalog_by_id = {
+        p.id: p
+        for s in scans
+        for p in s.products
+        if p.published
+    }
+    verified_items = []
+    total = 0.0
+    for it in body.items:
+        qty = max(1, min(999, int(it.quantity)))
+        real_prod = catalog_by_id.get(it.product_id)
+        canonical_price = float(real_prod.sell_price) if real_prod else max(0.0, float(it.unit_price))
+        canonical_title = real_prod.title if real_prod else it.title
+        item_dict = it.model_dump()
+        item_dict["quantity"] = qty
+        item_dict["unit_price"] = canonical_price
+        item_dict["title"] = canonical_title
+        verified_items.append(item_dict)
+        total += qty * canonical_price
+    total = round(total, 2)
+
     order = create_store_order(
         seller_user_id=profile["user_id"],
         store_slug=profile["store_slug"],
@@ -1493,7 +1521,7 @@ def api_public_create_order(store_slug: str, body: PublicOrderCreateBody):
         buyer_contact=body.buyer_contact,
         buyer_address=body.buyer_address,
         payment_method=body.payment_method,
-        items=[it.model_dump() for it in body.items],
+        items=verified_items,
         total_amount=total,
         currency=effective_currency,
         note=body.note,

@@ -589,8 +589,8 @@ def load_user_settings(user_id: str) -> AppSettings:
     else:
         settings = AppSettings()
 
-    if settings.gemini_model in ("gemini-2.5-flash", "gemini-2.5-pro", ""):
-        settings.gemini_model = "gemini-3.5-flash"
+    if settings.gemini_model in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash", ""):
+        settings.gemini_model = "gemini-3.1-flash-lite"
     if not settings.gemini_api_key:
         env_key = get_env_gemini_key()
         if env_key:
@@ -608,8 +608,8 @@ def load_user_integrations(user_id: str) -> UserIntegrations:
     else:
         integ = UserIntegrations()
 
-    if integ.gemini_model in ("gemini-2.5-flash", "gemini-2.5-pro", ""):
-        integ.gemini_model = "gemini-3.5-flash"
+    if integ.gemini_model in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash", ""):
+        integ.gemini_model = "gemini-3.1-flash-lite"
     if not integ.gemini_api_key:
         settings = load_user_settings(user_id)
         if settings.gemini_api_key:

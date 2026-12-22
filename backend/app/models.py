@@ -100,8 +100,8 @@ class ScanRecord(BaseModel):
     raw_detection_count: int
     product_count: int
     shelf_currency: str = "THB"
-    sell_currency: str = "ILS"
-    exchange_rate: float = 0.11
+    sell_currency: str = "USD"
+    exchange_rate: float = 0.03
     # Signed bulk percentage adjustment relative to shelf image price (-90% cheaper .. +300% more expensive)
     markup_percent: float = 25.0
     rounding_mode: Literal["whole", "dot90", "exact"] = "whole"
@@ -114,7 +114,7 @@ class ScanRecord(BaseModel):
 
 class AppSettings(BaseModel):
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     default_shelf_currency: str = "THB"
     default_sell_currency: str = "USD"
     default_exchange_rate: float = 0.03
@@ -131,7 +131,7 @@ class AppSettings(BaseModel):
 class UserIntegrations(BaseModel):
     # 1. Vision AI APIs
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
 

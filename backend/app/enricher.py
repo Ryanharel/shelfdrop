@@ -747,8 +747,9 @@ def enrich_product_from_web(
         scored_matches.extend(obf_matches)
         scored_images.extend(obf_images)
 
-    # Supplement with DuckDuckGo only when fewer than 3 verified exact-product images exist
-    if len(scored_images) < 3:
+    # Supplement with DuckDuckGo ONLY when SerpAPI isn't configured or returned 0 images (avoids 15s slow timeouts)
+    has_serp = bool(integrations and integrations.serpapi_api_key)
+    if (not has_serp and len(scored_images) < 3) or (has_serp and len(scored_images) == 0):
         ddg_matches, ddg_images = _search_duckduckgo(product, query, category_hint=hint)
         if ddg_matches or ddg_images:
             sources_used.append("DuckDuckGo")
