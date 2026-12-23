@@ -946,7 +946,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 pb-24 md:pb-0">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#111315] pb-24 md:pb-0">
       {/* Hidden file inputs: Multi-Photo Batch Upload (10+ at once) + Direct Mobile Rear Camera */}
       <input
         ref={fileInputRef}
@@ -975,8 +975,8 @@ export default function App() {
         }}
       />
 
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
+      {/* Top Navbar — Quiet Merchandising Studio Chrome */}
+      <header className="sticky top-0 z-30 bg-[#FAF9F6]/92 backdrop-blur-md border-b border-[#111315]/10">
         <div className="max-w-[1520px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <div
@@ -985,47 +985,47 @@ export default function App() {
                 setStorefrontProduct(null);
                 window.history.pushState({}, "", "/");
               }}
-              className="flex items-center gap-2 cursor-pointer shrink-0"
+              className="flex items-center gap-2.5 cursor-pointer shrink-0"
             >
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm">
-                <Camera className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-[10px] bg-[#111315] text-white flex items-center justify-center">
+                <Camera className="w-4 h-4" strokeWidth={1.75} />
               </div>
               <div>
-                <div className="font-black text-base text-slate-900 leading-none">
-                  ShelfDrop <span className="text-indigo-600">AI</span>
+                <div className="font-semibold text-base text-[#111315] leading-none">
+                  ShelfDrop <span className="text-[#78808A] font-medium">AI</span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5 hidden sm:block">
+                <div className="text-[11px] text-[#78808A] mt-0.5 hidden sm:block">
                   {t.brandSub}
                 </div>
               </div>
             </div>
 
-            <nav className="hidden lg:flex items-center gap-1 mx-2 bg-slate-100 p-1 rounded-xl">
+            <nav className="hidden lg:flex items-center gap-1 mx-2 bg-[#F3F2EE] p-1 rounded-[10px] border border-[#111315]/10">
               <button
                 onClick={() => {
                   setView("workspace");
                   setStorefrontProduct(null);
                   window.history.pushState({}, "", "/");
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-[8px] text-xs font-medium flex items-center gap-1.5 transition-colors ${
                   view === "workspace" && !isMasterCatalog
-                    ? "bg-white text-indigo-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white text-[#111315] shadow-sm"
+                    : "text-[#4B525A] hover:text-[#111315]"
                 }`}
               >
-                <Layers className="w-3.5 h-3.5" />
+                <Layers className="w-3.5 h-3.5" strokeWidth={1.75} />
                 {t.tabStudio}
               </button>
               {scans.length > 0 && (
                 <button
                   onClick={openMasterCatalog}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                  className={`px-3 py-1.5 rounded-[8px] text-xs font-medium flex items-center gap-1.5 transition-colors ${
                     view === "workspace" && isMasterCatalog
-                      ? "bg-white text-indigo-700 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
+                      ? "bg-white text-[#111315] shadow-sm"
+                      : "text-[#4B525A] hover:text-[#111315]"
                   }`}
                 >
-                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <ShoppingBag className="w-3.5 h-3.5" strokeWidth={1.75} />
                   {ux.navMaster} ({scans.length})
                 </button>
               )}
@@ -1034,25 +1034,25 @@ export default function App() {
                   setView("my_store");
                   setStorefrontProduct(null);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-[8px] text-xs font-medium flex items-center gap-1.5 transition-colors ${
                   view === "my_store"
-                    ? "bg-white text-indigo-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white text-[#111315] shadow-sm"
+                    : "text-[#4B525A] hover:text-[#111315]"
                 }`}
               >
-                <Store className="w-3.5 h-3.5" />
+                <Store className="w-3.5 h-3.5" strokeWidth={1.75} />
                 {ux.navMyStore}
                 {newOrdersCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#15803D] text-white text-[10px] font-mono-num">
                     {newOrdersCount}
                   </span>
                 )}
               </button>
               <button
                 onClick={() => setShowLaunchGuide(true)}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 text-slate-600 hover:text-indigo-700 transition"
+                className="px-3 py-1.5 rounded-[8px] text-xs font-medium flex items-center gap-1.5 text-[#4B525A] hover:text-[#111315] transition-colors"
               >
-                <HelpCircle className="w-3.5 h-3.5" />
+                <HelpCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
                 {ux.navGuide}
               </button>
             </nav>
@@ -1061,49 +1061,46 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <LanguageSwitcher />
 
-            {/* Desktop Camera & Upload Buttons (on mobile these live cleanly in the main action card & bottom nav) */}
+            {/* Desktop Camera & Upload Buttons */}
             <button
               onClick={() => cameraInputRef.current?.click()}
               disabled={scanning}
-              className="hidden md:flex px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-xs font-bold items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+              className="hidden md:flex px-3.5 py-2 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-xs font-medium items-center gap-1.5 disabled:opacity-60 transition-colors"
             >
-              <Smartphone className="w-4 h-4" />
+              <Smartphone className="w-4 h-4" strokeWidth={1.75} />
               <span>{t.btnCamera}</span>
             </button>
 
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={scanning}
-              className="hidden md:flex px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold items-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+              className="hidden md:flex px-3 py-2 rounded-[10px] bg-[#111315] hover:bg-[#26292E] text-white text-xs font-medium items-center gap-1.5 disabled:opacity-60 transition-colors"
             >
-              <Upload className="w-4 h-4" />
+              <Upload className="w-4 h-4" strokeWidth={1.75} />
               <span className="hidden lg:inline">{t.btnUpload}</span>
             </button>
 
-            {/* Credits / Unlimited PRO Wallet Pill */}
+            {/* Quiet Credits / Unlimited PRO Pill */}
             {wallet && (
               <button
                 onClick={() => {
                   setBillingShortfall(null);
                   setShowBilling(true);
                 }}
-                className={`px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-black flex items-center gap-1 transition shrink-0 ${
+                className={`px-2.5 sm:px-3 py-2 rounded-[10px] border text-xs font-mono-num font-medium flex items-center gap-1.5 transition-colors shrink-0 ${
                   wallet.plan_name === "unlimited"
-                    ? "border-violet-300 bg-gradient-to-r from-violet-50 to-fuchsia-50 hover:from-violet-100 hover:to-fuchsia-100 text-violet-900"
-                    : "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950"
+                    ? "border-[#111315]/20 bg-[#111315] text-white hover:bg-[#26292E]"
+                    : "border-[#111315]/15 bg-white hover:bg-[#F3F2EE] text-[#111315]"
                 }`}
                 title={t.walletTitle}
               >
                 {wallet.plan_name === "unlimited" ? (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5 text-violet-600" />
-                    <span>∞ PRO</span>
-                  </>
+                  <span>PRO · ∞</span>
                 ) : (
                   <>
-                    <Coins className="w-3.5 h-3.5 text-amber-600" />
+                    <Coins className="w-3.5 h-3.5 text-[#78808A]" strokeWidth={1.75} />
                     <span>{wallet.credits_balance}</span>
-                    <span className="hidden sm:inline font-bold">{t.btnCredits}</span>
+                    <span className="hidden sm:inline font-sans text-[#4B525A]">{t.btnCredits}</span>
                   </>
                 )}
               </button>
@@ -1111,28 +1108,28 @@ export default function App() {
 
             <button
               onClick={() => setShowIntegrations(true)}
-              className="hidden md:flex px-2.5 sm:px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-800 items-center gap-1.5 transition"
+              className="hidden md:flex px-2.5 sm:px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#F3F2EE] text-xs font-medium text-[#111315] items-center gap-1.5 transition-colors"
               title={t.btnApis}
             >
-              <Plug className="w-4 h-4 text-indigo-600" />
+              <Plug className="w-4 h-4 text-[#4B525A]" strokeWidth={1.75} />
               <span className="hidden xl:inline">{t.btnApis}</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px]">
+              <span className="px-1.5 py-0.5 rounded bg-[#F3F2EE] text-[#111315] text-[10px] font-mono-num">
                 {connectedApisCount}
               </span>
             </button>
 
             <button
               onClick={() => setShowSettings(true)}
-              className="hidden md:flex p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
+              className="hidden md:flex p-2 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#F3F2EE] text-[#4B525A] transition-colors"
               title={ux.settingsTitle}
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-4 h-4" strokeWidth={1.75} />
             </button>
 
-            <div className="flex items-center gap-1 bg-slate-100 rounded-xl px-2 py-1.5 border border-slate-200 shrink-0">
-              <User className="w-3.5 h-3.5 text-indigo-600 shrink-0 hidden sm:block" />
+            <div className="flex items-center gap-1 bg-[#F3F2EE] rounded-[10px] px-2 py-1.5 border border-[#111315]/10 shrink-0">
+              <User className="w-3.5 h-3.5 text-[#4B525A] shrink-0 hidden sm:block" strokeWidth={1.75} />
               <span
-                className="text-xs font-semibold text-slate-700 max-w-[120px] truncate hidden lg:inline"
+                className="text-xs font-medium text-[#4B525A] max-w-[120px] truncate hidden lg:inline"
                 dir="ltr"
                 title={user.email}
               >
@@ -1140,10 +1137,10 @@ export default function App() {
               </span>
               <button
                 onClick={handleLogout}
-                className="p-1 rounded-lg hover:bg-rose-100 text-slate-500 hover:text-rose-600 transition"
+                className="p-1 rounded-md hover:bg-red-50 text-[#78808A] hover:text-[#B91C1C] transition-colors"
                 title={ux.logoutTitle}
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
           </div>
@@ -1171,14 +1168,14 @@ export default function App() {
         )}
 
         {scanning && (
-          <div className="p-5 rounded-3xl bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg space-y-3">
+          <div className="p-5 rounded-[16px] bg-[#111315] text-white space-y-3 border border-[#111315]">
             <div className="flex items-center gap-4">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-                <Loader2 className="w-6 h-6 animate-spin" />
+              <div className="w-10 h-10 rounded-[10px] bg-white/10 flex items-center justify-center shrink-0">
+                <Loader2 className="w-5 h-5 animate-spin" />
               </div>
               <div className="min-w-0">
-                <div className="font-black text-base sm:text-lg">{ux.scanningTitle}</div>
-                <div className="text-xs sm:text-sm text-indigo-100 mt-0.5 truncate">{scanStageText}</div>
+                <div className="font-semibold text-base">{ux.scanningTitle}</div>
+                <div className="text-xs sm:text-sm text-white/70 mt-0.5 truncate">{scanStageText}</div>
               </div>
             </div>
             {batchJobs.length > 1 && (
@@ -1219,15 +1216,15 @@ export default function App() {
                   handleUploadFiles(e.dataTransfer.files);
                 }
               }}
-              className="lg:col-span-7 bg-white rounded-2xl border-2 border-dashed border-indigo-200 hover:border-indigo-400 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 transition"
+              className="lg:col-span-7 bg-white rounded-[14px] border border-dashed border-[#111315]/25 hover:border-[#111315]/50 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors"
             >
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                  <Camera className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-[10px] bg-[#F3F2EE] text-[#111315] flex items-center justify-center shrink-0">
+                  <Camera className="w-5 h-5" strokeWidth={1.75} />
                 </div>
                 <div>
-                  <div className="font-extrabold text-sm text-slate-900">{t.dropTitle}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{t.dropSub}</div>
+                  <div className="font-semibold text-sm text-[#111315]">{t.dropTitle}</div>
+                  <div className="text-xs text-[#4B525A] mt-0.5">{t.dropSub}</div>
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
@@ -1235,18 +1232,18 @@ export default function App() {
                   type="button"
                   disabled={scanning}
                   onClick={() => cameraInputRef.current?.click()}
-                  className="min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition"
+                  className="min-h-[46px] px-4 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                 >
-                  <Smartphone className="w-4 h-4 shrink-0" />
+                  <Smartphone className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                   {t.btnOpenCam}
                 </button>
                 <button
                   type="button"
                   disabled={scanning}
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[46px] px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-bold flex items-center justify-center gap-2 transition"
+                  className="min-h-[46px] px-4 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                 >
-                  <Upload className="w-4 h-4 shrink-0" />
+                  <Upload className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                   {t.btnPickFile}
                 </button>
               </div>
@@ -1551,21 +1548,21 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {/* Path #1 (Recommended Primary): Major Marketplaces (Shipping, Payments & Returns Handled!) */}
+                  {/* Path #1 (Recommended Primary): Major Marketplaces (Shipping, Payments & Returns Handled) */}
                   <button
                     type="button"
                     onClick={() => setShowSellPanel((v) => !v)}
-                    className="min-h-[64px] p-3.5 sm:px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-start flex items-center justify-between gap-3 shadow-md transition"
+                    className="min-h-[64px] p-3.5 sm:px-5 rounded-[12px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-start flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                        <Rocket className="w-5 h-5" />
+                      <div className="w-10 h-10 rounded-[10px] bg-white/15 flex items-center justify-center shrink-0">
+                        <Rocket className="w-5 h-5" strokeWidth={1.75} />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm sm:text-base font-black leading-tight">
+                        <div className="text-sm sm:text-base font-semibold leading-tight">
                           {ux.sellExternalCta}
                         </div>
-                        <div className="text-xs text-indigo-100 mt-0.5 leading-snug">
+                        <div className="text-xs text-white/80 mt-0.5 leading-snug">
                           {ux.sellExternalSub}
                         </div>
                       </div>
@@ -1584,17 +1581,17 @@ export default function App() {
                       setView("my_store");
                       setStorefrontProduct(null);
                     }}
-                    className="min-h-[64px] p-3.5 sm:px-5 rounded-2xl border-2 bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900 text-start flex items-center justify-between gap-3 transition"
+                    className="min-h-[64px] p-3.5 sm:px-5 rounded-[12px] border bg-[#FAF9F6] border-[#111315]/15 hover:border-[#111315]/40 text-[#111315] text-start flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                        <Store className="w-5 h-5" />
+                      <div className="w-10 h-10 rounded-[10px] bg-[#F3F2EE] text-[#111315] flex items-center justify-center shrink-0">
+                        <Store className="w-5 h-5" strokeWidth={1.75} />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm sm:text-base font-black leading-tight">
+                        <div className="text-sm sm:text-base font-semibold leading-tight">
                           {ux.sellInstantCta}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 leading-snug">
+                        <div className="text-xs text-[#4B525A] mt-0.5 leading-snug">
                           {ux.sellInstantSub}
                         </div>
                       </div>
@@ -1887,30 +1884,30 @@ export default function App() {
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center justify-center gap-2.5 pt-2">
               <button
                 onClick={() => cameraInputRef.current?.click()}
-                className="min-h-[48px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
+                className="min-h-[48px] px-5 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white font-medium text-sm flex items-center justify-center gap-2 transition-colors"
               >
-                <Smartphone className="w-4 h-4" />
+                <Smartphone className="w-4 h-4" strokeWidth={1.75} />
                 {t.btnOpenCam}
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[48px] px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm"
+                className="min-h-[48px] px-5 rounded-[10px] bg-[#111315] hover:bg-[#26292E] text-white font-medium text-sm flex items-center justify-center gap-2 transition-colors"
               >
-                <Upload className="w-4 h-4" />
+                <Upload className="w-4 h-4" strokeWidth={1.75} />
                 {t.btnPickFile}
               </button>
               <button
                 onClick={() => setView("my_store")}
-                className="min-h-[46px] px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-sm hover:bg-indigo-100 flex items-center justify-center gap-2"
+                className="min-h-[46px] px-4 rounded-[10px] bg-[#F3F2EE] border border-[#111315]/10 text-[#111315] font-medium text-sm hover:bg-[#E8E6E0] flex items-center justify-center gap-2 transition-colors"
               >
-                <Store className="w-4 h-4" />
+                <Store className="w-4 h-4" strokeWidth={1.75} />
                 {ux.btnOpenInstant}
               </button>
               <button
                 onClick={() => setShowLaunchGuide(true)}
-                className="min-h-[46px] px-4 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 flex items-center justify-center gap-2"
+                className="min-h-[46px] px-4 rounded-[10px] border border-[#111315]/15 bg-white text-[#4B525A] font-medium text-sm hover:bg-[#FAF9F6] flex items-center justify-center gap-2 transition-colors"
               >
-                <HelpCircle className="w-4 h-4 text-indigo-600" />
+                <HelpCircle className="w-4 h-4 text-[#4B525A]" strokeWidth={1.75} />
                 {ux.btnOpenGuide}
               </button>
             </div>
@@ -1918,15 +1915,15 @@ export default function App() {
         )}
       </main>
 
-      {/* Native-Style 4-Tab Mobile Bottom Navigation Bar (Zero top-bar overlap!) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+      {/* Native-Style 4-Tab Mobile Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-md border-t border-[#111315]/10 px-2 py-1.5 grid grid-cols-4 gap-1">
         <button
           type="button"
           onClick={() => cameraInputRef.current?.click()}
           disabled={scanning}
-          className="min-h-[54px] rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white font-extrabold text-[11px] flex flex-col items-center justify-center gap-1 shadow-sm disabled:opacity-60"
+          className="min-h-[54px] rounded-[10px] bg-[#C93D1D] text-white font-medium text-[11px] flex flex-col items-center justify-center gap-1 disabled:opacity-60 transition-colors"
         >
-          <Camera className="w-5 h-5" />
+          <Camera className="w-5 h-5" strokeWidth={1.75} />
           <span className="leading-none truncate max-w-full px-1">{ux.tabScan}</span>
         </button>
 
@@ -1941,13 +1938,13 @@ export default function App() {
               setStorefrontProduct(null);
             }
           }}
-          className={`min-h-[54px] rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition ${
+          className={`min-h-[54px] rounded-[10px] text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition-colors ${
             view === "workspace"
-              ? "bg-indigo-50 text-indigo-700"
-              : "text-slate-600 hover:bg-slate-50"
+              ? "bg-[#F3F2EE] text-[#111315]"
+              : "text-[#4B525A] hover:bg-[#F3F2EE]/60"
           }`}
         >
-          <Layers className="w-5 h-5" />
+          <Layers className="w-5 h-5" strokeWidth={1.75} />
           <span className="leading-none truncate max-w-full px-1">{ux.tabCatalog}</span>
         </button>
 
@@ -1957,16 +1954,16 @@ export default function App() {
             setView("my_store");
             setStorefrontProduct(null);
           }}
-          className={`relative min-h-[54px] rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-1 transition ${
+          className={`relative min-h-[54px] rounded-[10px] text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition-colors ${
             view === "my_store"
-              ? "bg-indigo-50 text-indigo-700"
-              : "text-slate-600 hover:bg-slate-50"
+              ? "bg-[#F3F2EE] text-[#111315]"
+              : "text-[#4B525A] hover:bg-[#F3F2EE]/60"
           }`}
         >
-          <Store className="w-5 h-5" />
+          <Store className="w-5 h-5" strokeWidth={1.75} />
           <span className="leading-none truncate max-w-full px-1">{ux.tabShop}</span>
           {newOrdersCount > 0 && (
-            <span className="absolute top-1 end-2 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-black">
+            <span className="absolute top-1 end-2 px-1.5 py-0.5 rounded-full bg-[#15803D] text-white text-[9px] font-mono-num">
               {newOrdersCount}
             </span>
           )}
@@ -1975,9 +1972,9 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowLaunchGuide(true)}
-          className="min-h-[54px] rounded-xl text-[11px] font-bold text-slate-600 hover:bg-slate-50 flex flex-col items-center justify-center gap-1 transition"
+          className="min-h-[54px] rounded-[10px] text-[11px] font-medium text-[#4B525A] hover:bg-[#F3F2EE]/60 flex flex-col items-center justify-center gap-1 transition-colors"
         >
-          <HelpCircle className="w-5 h-5 text-indigo-600" />
+          <HelpCircle className="w-5 h-5 text-[#111315]" strokeWidth={1.75} />
           <span className="leading-none truncate max-w-full px-1">{ux.tabSell}</span>
         </button>
       </nav>

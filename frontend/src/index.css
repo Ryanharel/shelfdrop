@@ -2,25 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --sd-bg: #FAF9F6;
+  --sd-surface: #FFFFFF;
+  --sd-surface-subtle: #F3F2EE;
+  --sd-border: rgba(17, 19, 21, 0.09);
+  --sd-ink: #111315;
+  --sd-ink-secondary: #4B525A;
+  --sd-ink-muted: #78808A;
+  --sd-accent: #C93D1D;
+  --sd-accent-hover: #AD3216;
+  --sd-verified: #15803D;
+}
+
 @layer base {
   body {
-    font-family: "Inter", "Noto Sans Thai", "Heebo", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Noto Sans Thai", "Heebo", system-ui, -apple-system, sans-serif;
+    background-color: var(--sd-bg);
+    color: var(--sd-ink);
   }
 }
 
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(17, 19, 21, 0.18);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(17, 19, 21, 0.32);
 }
 
 @keyframes modalBackdropIn {
@@ -35,7 +55,7 @@
 @keyframes modalPopIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.96);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -44,9 +64,9 @@
 }
 
 .animate-backdrop-in {
-  animation: modalBackdropIn 180ms ease-out forwards;
+  animation: modalBackdropIn 160ms ease-out forwards;
 }
 
 .animate-modal-pop {
-  animation: modalPopIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalPopIn 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

@@ -100,19 +100,19 @@ export const ProductCard: React.FC<Props> = ({
     <div
       onMouseEnter={() => onHover(product.id)}
       onMouseLeave={() => onHover(null)}
-      className={`group bg-white rounded-2xl border transition-all duration-150 flex flex-col overflow-hidden ${
+      className={`group bg-white rounded-[14px] border transition-colors flex flex-col overflow-hidden ${
         isHighlighted
-          ? "border-indigo-500 ring-2 ring-indigo-500/20 shadow-md -translate-y-0.5"
-          : "border-slate-200 hover:border-slate-300 shadow-sm"
-      } ${!product.published ? "opacity-60" : ""}`}
+          ? "border-[#C93D1D] ring-1 ring-[#C93D1D]/25"
+          : "border-[#111315]/10 hover:border-[#111315]/25"
+      } ${!product.published ? "opacity-55" : ""}`}
     >
       {/* Clean, unobstructed editorial product photo */}
-      <div className="relative aspect-square bg-white p-3 overflow-hidden border-b border-slate-100">
+      <div className="relative aspect-square bg-white p-3 overflow-hidden border-b border-[#111315]/10">
         <img
           src={activeImg}
           alt={product.title}
           onClick={() => onEdit(product)}
-          className="w-full h-full object-contain cursor-pointer transition-transform duration-200 group-hover:scale-[1.03]"
+          className="w-full h-full object-contain cursor-pointer"
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).src = product.studio_crop_url;
           }}
@@ -120,24 +120,24 @@ export const ProductCard: React.FC<Props> = ({
 
         <div className="absolute top-2.5 start-2.5 flex flex-wrap items-center gap-1.5">
           {product.selected_image_mode === "web" && product.web_image_url ? (
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-sm flex items-center gap-1">
-              <Globe className="w-3 h-3" />
+            <span className="px-2 py-1 rounded-[8px] text-[11px] font-medium bg-[#15803D] text-white flex items-center gap-1">
+              <Globe className="w-3 h-3" strokeWidth={1.75} />
               {product.enrichment_source?.includes("Google Lens")
                 ? lang === "he"
-                  ? "זיהוי Google Lens"
+                  ? "Google Lens"
                   : lang === "th"
-                  ? "ภาพจาก Google Lens"
-                  : "Google Lens Match"
+                  ? "Google Lens"
+                  : "Google Lens"
                 : c.verifiedWeb}
             </span>
           ) : (
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/80 text-white backdrop-blur-sm">
+            <span className="px-2 py-1 rounded-[8px] text-[11px] font-mono-num font-medium bg-[#111315]/85 text-white">
               #{index + 1} · {c.studioBadge}
             </span>
           )}
           {product.facing_count > 1 && (
-            <span className="px-2 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-white shadow-sm flex items-center gap-0.5">
-              <Layers className="w-3 h-3" />×{product.facing_count}
+            <span className="px-2 py-1 rounded-[8px] text-[11px] font-mono-num font-medium bg-[#F3F2EE] text-[#111315] border border-[#111315]/10 flex items-center gap-0.5">
+              <Layers className="w-3 h-3" strokeWidth={1.75} />×{product.facing_count}
             </span>
           )}
         </div>
@@ -145,19 +145,19 @@ export const ProductCard: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onTogglePublish(product)}
-          className={`absolute top-2.5 end-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 border shadow-sm transition ${
+          className={`absolute top-2.5 end-2.5 px-2.5 py-1 rounded-[8px] text-[11px] font-medium flex items-center gap-1 border transition-colors ${
             product.published
-              ? "bg-white/95 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              : "bg-slate-100 border-slate-200 text-slate-500"
+              ? "bg-white/95 border-[#111315]/15 text-[#15803D] hover:bg-[#FAF9F6]"
+              : "bg-[#F3F2EE] border-[#111315]/10 text-[#78808A]"
           }`}
         >
-          <CheckCircle2 className="w-3.5 h-3.5" />
+          <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
           <span>{product.published ? c.activeLbl : c.hiddenLbl}</span>
         </button>
       </div>
 
-      {/* Clickable Multi-Photo Strip (all official web photos + studio shot) */}
-      <div className="px-3 pt-2.5 pb-1 flex items-center gap-1.5 overflow-x-auto bg-slate-50/60 border-b border-slate-100">
+      {/* Clickable Multi-Photo Strip (official web photos + studio shot) */}
+      <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto bg-[#FAF9F6] border-b border-[#111315]/10">
         {webPhotos.map((url, idx) => {
           const isCurrent = product.selected_image_mode === "web" && product.web_image_url === url;
           return (
@@ -171,8 +171,8 @@ export const ProductCard: React.FC<Props> = ({
                   onSwitchImageMode(product, "web");
                 }
               }}
-              className={`w-11 h-11 rounded-lg border-2 bg-white p-0.5 shrink-0 overflow-hidden transition ${
-                isCurrent ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-slate-200 hover:border-indigo-300"
+              className={`w-11 h-11 rounded-[8px] border bg-white p-0.5 shrink-0 overflow-hidden transition-colors ${
+                isCurrent ? "border-[#111315] ring-1 ring-[#111315]" : "border-[#111315]/15 hover:border-[#111315]/40"
               }`}
               title={c.verifiedWeb}
             >
@@ -183,17 +183,17 @@ export const ProductCard: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => onSwitchImageMode(product, "studio")}
-          className={`w-11 h-11 rounded-lg border-2 bg-white p-0.5 shrink-0 overflow-hidden transition ${
+          className={`w-11 h-11 rounded-[8px] border bg-white p-0.5 shrink-0 overflow-hidden transition-colors ${
             product.selected_image_mode === "studio"
-              ? "border-indigo-600 ring-2 ring-indigo-500/20"
-              : "border-slate-200 hover:border-indigo-300"
+              ? "border-[#C93D1D] ring-1 ring-[#C93D1D]"
+              : "border-[#111315]/15 hover:border-[#111315]/40"
           }`}
           title={t.studioImg}
         >
           <img src={product.studio_crop_url} alt="" className="w-full h-full object-contain" />
         </button>
         {webPhotos.length > 0 && (
-          <span className="text-[10px] font-semibold text-slate-400 ms-auto ps-1 whitespace-nowrap">
+          <span className="text-[11px] font-mono-num text-[#78808A] ms-auto ps-1 whitespace-nowrap">
             {c.photosCount(webPhotos.length)}
           </span>
         )}
@@ -202,63 +202,64 @@ export const ProductCard: React.FC<Props> = ({
       {/* Clear Editorial Product Copy & Pricing */}
       <div className="p-4 flex-1 flex flex-col gap-2.5">
         <div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
-            <span className="font-bold text-indigo-600 truncate">
+          <div className="flex items-center gap-1.5 text-xs text-[#78808A] mb-1">
+            <span className="font-medium text-[#111315] truncate">
               {product.brand || t.noBrandLbl}
             </span>
-            <span>•</span>
+            <span>·</span>
             <span className="truncate">{product.category}</span>
           </div>
           <h3
             onClick={() => onEdit(product)}
-            className="font-extrabold text-[15px] text-slate-900 line-clamp-2 cursor-pointer hover:text-indigo-600 transition leading-snug"
+            className="font-semibold text-[15px] text-[#111315] line-clamp-2 cursor-pointer hover:text-[#C93D1D] transition-colors leading-snug"
           >
             {product.title}
           </h3>
         </div>
 
         {(product.description || product.short_summary) && (
-          <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+          <p className="text-xs text-[#4B525A] line-clamp-3 leading-relaxed">
             {product.description || product.short_summary}
           </p>
         )}
 
         {product.highlights && product.highlights.length > 0 && (
-          <ul className="space-y-1 text-[11px] text-slate-700">
+          <ul className="space-y-1 text-[11px] text-[#4B525A]">
             {product.highlights.slice(0, 2).map((h, i) => (
               <li key={i} className="flex items-start gap-1.5 line-clamp-1">
-                <span className="text-emerald-600 font-bold shrink-0">✓</span>
+                <span className="text-[#15803D] font-semibold shrink-0">✓</span>
                 <span className="truncate">{h}</span>
               </li>
             ))}
           </ul>
         )}
 
-        {/* Clear Price Summary */}
-        <div className="bg-slate-50 rounded-xl px-3.5 py-2.5 mt-auto space-y-1.5 border border-slate-100">
-          <div className="flex items-center justify-between">
+        {/* Signature Price-Tag Summary (tabular-nums) */}
+        <div className="bg-[#FAF9F6] rounded-[10px] px-3.5 py-2.5 mt-auto space-y-1.5 border border-[#111315]/10">
+          <div className="flex items-center justify-between font-mono-num">
             <div>
-              <div className="text-[11px] text-slate-400">{t.shelfPriceLbl}</div>
-              <div className="text-sm font-semibold text-slate-600">
+              <div className="text-[11px] font-sans text-[#78808A]">{t.shelfPriceLbl}</div>
+              <div className="text-sm font-medium text-[#4B525A]">
                 {formatMoney(product.shelf_price, product.shelf_currency)}
               </div>
             </div>
+            <span className="text-xs text-[#78808A]">→</span>
             <div className="text-end">
-              <div className="text-[11px] text-emerald-600 font-semibold">{t.sellPriceLbl}</div>
-              <div className="text-lg font-black text-slate-900">
+              <div className="text-[11px] font-sans text-[#15803D] font-medium">{t.sellPriceLbl}</div>
+              <div className="text-base font-semibold text-[#111315]">
                 {formatMoney(product.sell_price, product.sell_currency)}
               </div>
             </div>
           </div>
 
           {product.market_price != null && product.market_price > 0 && (
-            <div className="pt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
-              <span className="text-indigo-700 font-bold flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" />
+            <div className="pt-1.5 border-t border-[#111315]/10 flex items-center justify-between text-[11px] font-mono-num">
+              <span className="text-[#4B525A] font-medium flex items-center gap-1">
+                <TrendingUp className="w-3.5 h-3.5 text-[#78808A]" strokeWidth={1.75} />
                 {c.onlineAvg}: {formatMoney(product.market_price, product.market_currency || "USD")}
               </span>
               {product.market_source && (
-                <span className="text-slate-400 truncate max-w-[120px]">{product.market_source}</span>
+                <span className="text-[#78808A] font-sans truncate max-w-[110px]">{product.market_source}</span>
               )}
             </div>
           )}
@@ -269,32 +270,32 @@ export const ProductCard: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => onEdit(product)}
-            className="min-h-[42px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
+            className="min-h-[42px] px-3 py-2 rounded-[10px] bg-[#111315] hover:bg-[#26292E] text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Edit3 className="w-3.5 h-3.5" />
+            <Edit3 className="w-3.5 h-3.5" strokeWidth={1.75} />
             <span>{c.editBtn}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onOpenSharePage(product)}
-            className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+            className="min-h-[42px] px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#4B525A]" strokeWidth={1.75} />
             <span>{c.previewBtn}</span>
           </button>
         </div>
 
-        {/* Clean secondary utilities row */}
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+        {/* Quiet secondary utilities row */}
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#111315]/10">
           <button
             type="button"
             onClick={() => onEnrich(product)}
             disabled={isEnriching}
             title={c.refreshWebTip}
-            className="min-h-[36px] flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition"
+            className="min-h-[36px] flex-1 px-2.5 py-1.5 rounded-[8px] bg-[#F3F2EE] hover:bg-[#E8E6E0] text-[#111315] text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors"
           >
-            {isEnriching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5 text-indigo-600" />}
+            {isEnriching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5 text-[#4B525A]" strokeWidth={1.75} />}
             <span>{product.enriched ? t.enrichedBtn : t.searchWebBtn}</span>
           </button>
 
@@ -304,20 +305,20 @@ export const ProductCard: React.FC<Props> = ({
               disabled={isGeneratingStudio}
               onClick={() => onGenerateStudio(product)}
               title={c.aiStudioTip}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-700 text-[11px] font-semibold flex items-center gap-1 transition disabled:opacity-60"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-[8px] bg-[#F3F2EE] hover:bg-[#E8E6E0] text-[#111315] text-[11px] font-medium flex items-center gap-1 transition-colors disabled:opacity-60"
             >
-              {isGeneratingStudio ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-              <span>AI BG</span>
+              {isGeneratingStudio ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5 text-[#4B525A]" strokeWidth={1.75} />}
+              <span>Studio</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => onDelete(product)}
-            className="min-h-[36px] px-2.5 py-1.5 rounded-lg hover:bg-rose-50 text-rose-500 transition"
+            className="min-h-[36px] px-2.5 py-1.5 rounded-[8px] hover:bg-red-50 text-[#78808A] hover:text-[#B91C1C] transition-colors"
             aria-label="Delete"
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
       </div>
