@@ -39,6 +39,32 @@ def _clean_url(raw: str) -> str:
     return u
 
 
+def _best_public_gallery(product: ProductItem, base_url: str, max_images: int = 5) -> List[str]:
+    primary = _best_public_image(product, base_url)
+    urls: List[str] = []
+    if primary and primary.startswith("http"):
+        urls.append(primary)
+    for cand in product.web_image_candidates or []:
+        if cand and cand.startswith("http") and cand not in urls:
+            urls.append(cand)
+        if len(urls) >= max_images:
+            break
+    return urls
+
+
+def _build_publish_html(product: ProductItem) -> str:
+    parts = [f"<p>{product.description or product.title}</p>"]
+    if product.highlights:
+        items = "".join(f"<li>{h}</li>" for h in product.highlights if h)
+        if items:
+            parts.append(f"<ul>{items}</ul>")
+    if product.how_to_use:
+        parts.append(f"<p>{product.how_to_use}</p>")
+    if product.specs:
+        parts.append(f"<p><small>{product.specs}</small></p>")
+    return "".join(parts)
+
+
 # --- Connection Tests ---
 
 def test_platform_connection(platform: str, integ: UserIntegrations) -> dict:
@@ -46,32 +72,32 @@ def test_platform_connection(platform: str, integ: UserIntegrations) -> dict:
 
     if p == "gemini":
         if not integ.gemini_api_key:
-            return {"ok": False, "message": "לא הוזן מפתח Gemini API."}
+            return {"ok": False, "message": "Gemini API key is not configured."}
         try:
             from google import genai
             client = genai.Client(api_key=integ.gemini_api_key)
             resp = client.models.generate_content(model=integ.gemini_model, contents="Say OK")
-            return {"ok": True, "message": f"חיבור ל-Gemini ({integ.gemini_model}) תקין! ({(resp.text or 'OK')[:20]})"}
+            return {"ok": True, "message": f"Gemini ({integ.gemini_model}) connected! ({(resp.text or 'OK')[:20]})"}
         except Exception as exc:
-            return {"ok": False, "message": f"שגיאת Gemini: {exc}"}
+            return {"ok": False, "message": f"Gemini error: {exc}"}
 
     if p == "serpapi":
         if not integ.serpapi_api_key:
-            return {"ok": False, "message": "לא הוזן מפתח SerpAPI."}
+            return {"ok": False, "message": "SerpAPI key is not configured."}
         try:
             with httpx.Client(timeout=8.0) as client:
                 r = client.get("https://serpapi.com/account.json", params={"api_key": integ.serpapi_api_key})
                 if r.status_code == 200:
                     data = r.json()
                     left = data.get("total_searches_left", "?")
-                    return {"ok": True, "message": f"חיבור ל-SerpAPI תקין! נותרו {left} חיפושים."}
-                return {"ok": False, "message": f"SerpAPI החזיר שגיאה {r.status_code}"}
+                    return {"ok": True, "message": f"SerpAPI connected! ({left} searches remaining)"}
+                return {"ok": False, "message": f"SerpAPI returned HTTP {r.status_code}"}
         except Exception as exc:
-            return {"ok": False, "message": f"שגיאת חיבור ל-SerpAPI: {exc}"}
+            return {"ok": False, "message": f"SerpAPI connection error: {exc}"}
 
     if p == "google_cse":
         if not integ.google_cse_api_key or not integ.google_cse_cx:
-            return {"ok": False, "message": "נדרש גם API Key וגם Search Engine ID (CX)."}
+            return {"ok": False, "message": "Both Google API Key and Search Engine ID (CX) are required."}
         try:
             with httpx.Client(timeout=8.0) as client:
                 r = client.get(
@@ -84,30 +110,30 @@ def test_platform_connection(platform: str, integ: UserIntegrations) -> dict:
                     },
                 )
                 if r.status_code == 200:
-                    return {"ok": True, "message": "חיבור ל-Google Custom Search תקין!"}
-                return {"ok": False, "message": f"Google CSE החזיר שגיאה {r.status_code}: {r.text[:140]}"}
+                    return {"ok": True, "message": "Google Custom Search connected!"}
+                return {"ok": False, "message": f"Google CSE returned HTTP {r.status_code}: {r.text[:140]}"}
         except Exception as exc:
-            return {"ok": False, "message": f"שגיאת Google CSE: {exc}"}
+            return {"ok": False, "message": f"Google CSE error: {exc}"}
 
     if p == "shopify":
         domain = _clean_shopify_domain(integ.shopify_shop_domain)
         if not domain or not integ.shopify_access_token:
-            return {"ok": False, "message": "נדרש דומיין Shopify (למשל store.myshopify.com) ו-Admin Access Token."}
+            return {"ok": False, "message": "Shopify store domain (e.g. store.myshopify.com) and Admin Access Token are required."}
         url = f"https://{domain}/admin/api/{integ.shopify_api_version}/shop.json"
         try:
             with httpx.Client(timeout=10.0) as client:
                 r = client.get(url, headers={"X-Shopify-Access-Token": integ.shopify_access_token})
                 if r.status_code == 200:
                     shop_name = r.json().get("shop", {}).get("name", domain)
-                    return {"ok": True, "message": f"מחובר בהצלחה לחנות Shopify: {shop_name}"}
-                return {"ok": False, "message": f"Shopify החזיר {r.status_code}: {r.text[:160]}"}
+                    return {"ok": True, "message": f"Connected to Shopify store: {shop_name}"}
+                return {"ok": False, "message": f"Shopify returned HTTP {r.status_code}: {r.text[:160]}"}
         except Exception as exc:
-            return {"ok": False, "message": f"שגיאת חיבור ל-Shopify: {exc}"}
+            return {"ok": False, "message": f"Shopify connection error: {exc}"}
 
     if p == "woocommerce":
         store_url = _clean_url(integ.woo_store_url)
         if not store_url or not integ.woo_consumer_key or not integ.woo_consumer_secret:
-            return {"ok": False, "message": "נדרשים כתובת חנות WooCommerce, Consumer Key ו-Consumer Secret."}
+            return {"ok": False, "message": "WooCommerce Store URL, Consumer Key, and Consumer Secret are required."}
         url = f"{store_url}/wp-json/wc/v3/products"
         try:
             with httpx.Client(timeout=10.0) as client:
@@ -117,15 +143,15 @@ def test_platform_connection(platform: str, integ: UserIntegrations) -> dict:
                     auth=(integ.woo_consumer_key, integ.woo_consumer_secret),
                 )
                 if r.status_code == 200:
-                    return {"ok": True, "message": f"מחובר בהצלחה ל-WooCommerce ({store_url})!"}
-                return {"ok": False, "message": f"WooCommerce החזיר {r.status_code}: {r.text[:160]}"}
+                    return {"ok": True, "message": f"Connected to WooCommerce ({store_url})!"}
+                return {"ok": False, "message": f"WooCommerce returned HTTP {r.status_code}: {r.text[:160]}"}
         except Exception as exc:
-            return {"ok": False, "message": f"שגיאת חיבור ל-WooCommerce: {exc}"}
+            return {"ok": False, "message": f"WooCommerce connection error: {exc}"}
 
     if p == "webhook":
         url = _clean_url(integ.webhook_url)
         if not url:
-            return {"ok": False, "message": "לא הוזנה כתובת Webhook / TikTok API."}
+            return {"ok": False, "message": "Webhook / TikTok API URL is not configured."}
         headers = {"Content-Type": "application/json"}
         if integ.webhook_api_key:
             headers["Authorization"] = f"Bearer {integ.webhook_api_key}"
@@ -138,12 +164,12 @@ def test_platform_connection(platform: str, integ: UserIntegrations) -> dict:
                     json={"event": "shelfdrop.ping", "timestamp": _utc_now()},
                 )
                 if 200 <= r.status_code < 300:
-                    return {"ok": True, "message": f"ה-Webhook הגיב בהצלחה (HTTP {r.status_code})!"}
-                return {"ok": False, "message": f"ה-Webhook החזיר HTTP {r.status_code}: {r.text[:140]}"}
+                    return {"ok": True, "message": f"Webhook responded OK (HTTP {r.status_code})!"}
+                return {"ok": False, "message": f"Webhook returned HTTP {r.status_code}: {r.text[:140]}"}
         except Exception as exc:
-            return {"ok": False, "message": f"שגיאת חיבור ל-Webhook: {exc}"}
+            return {"ok": False, "message": f"Webhook connection error: {exc}"}
 
-    return {"ok": False, "message": f"פלטפורמה לא מוכרת: {platform}"}
+    return {"ok": False, "message": f"Unsupported platform: {platform}"}
 
 
 # --- Automatic Publishing Engines ---
@@ -156,7 +182,7 @@ def publish_to_shopify(
 ) -> dict:
     domain = _clean_shopify_domain(integ.shopify_shop_domain)
     if not domain or not integ.shopify_access_token:
-        return {"platform": "shopify", "ok": False, "error": "פרטי Shopify API אינם מוגדרים.", "published_count": 0, "failed_count": 0}
+        return {"platform": "shopify", "ok": False, "error": "Shopify API credentials are not configured.", "published_count": 0, "failed_count": 0}
 
     targets = [
         p for p in scan.products
@@ -174,11 +200,11 @@ def publish_to_shopify(
 
     with httpx.Client(timeout=15.0) as client:
         for p in targets:
-            img_url = _best_public_image(p, base_url)
+            gallery = _best_public_gallery(p, base_url, max_images=5)
             payload = {
                 "product": {
                     "title": p.title,
-                    "body_html": f"<p>{p.description or p.title}</p>",
+                    "body_html": _build_publish_html(p),
                     "vendor": p.brand or scan.store_name,
                     "product_type": p.category,
                     "tags": ", ".join(p.tags),
@@ -192,7 +218,7 @@ def publish_to_shopify(
                             "option1": p.variant or "Default Title",
                         }
                     ],
-                    "images": [{"src": img_url}] if img_url.startswith("http") else [],
+                    "images": [{"src": u} for u in gallery],
                 }
             }
             try:
@@ -244,7 +270,7 @@ def publish_to_woocommerce(
 ) -> dict:
     store_url = _clean_url(integ.woo_store_url)
     if not store_url or not integ.woo_consumer_key or not integ.woo_consumer_secret:
-        return {"platform": "woocommerce", "ok": False, "error": "פרטי WooCommerce API אינם מוגדרים.", "published_count": 0, "failed_count": 0}
+        return {"platform": "woocommerce", "ok": False, "error": "WooCommerce API credentials are not configured.", "published_count": 0, "failed_count": 0}
 
     targets = [
         p for p in scan.products
@@ -262,17 +288,17 @@ def publish_to_woocommerce(
             chunk = targets[i : i + 25]
             create_list = []
             for p in chunk:
-                img_url = _best_public_image(p, base_url)
+                gallery = _best_public_gallery(p, base_url, max_images=5)
                 item_payload = {
                     "name": p.title,
                     "type": "simple",
                     "regular_price": f"{max(0.0, p.sell_price):.2f}",
-                    "description": p.description or p.title,
-                    "short_description": (p.description or p.title)[:160],
+                    "description": _build_publish_html(p),
+                    "short_description": (p.short_summary or p.description or p.title)[:160],
                     "sku": p.sku,
                     "manage_stock": True,
                     "stock_quantity": max(1, p.facing_count * 5),
-                    "images": [{"src": img_url}] if img_url.startswith("http") else [],
+                    "images": [{"src": u} for u in gallery],
                 }
                 create_list.append(item_payload)
 
@@ -327,7 +353,7 @@ def publish_to_webhook(
 ) -> dict:
     url = _clean_url(integ.webhook_url)
     if not url:
-        return {"platform": "webhook", "ok": False, "error": "לא הוגדרה כתובת Webhook / TikTok Shop.", "published_count": 0, "failed_count": 0}
+        return {"platform": "webhook", "ok": False, "error": "Webhook / TikTok Shop URL is not configured.", "published_count": 0, "failed_count": 0}
 
     targets = [
         p for p in scan.products
@@ -360,6 +386,7 @@ def publish_to_webhook(
                 "stock": max(1, p.facing_count * 5),
                 "barcode": p.barcode,
                 "image_url": _best_public_image(p, base_url),
+                "image_urls": _best_public_gallery(p, base_url, max_images=5),
                 "social_caption": p.social_caption,
                 "tags": p.tags,
             }
@@ -418,7 +445,7 @@ def publish_scan_to_platform(
         return publish_to_woocommerce(scan, integ, base_url, product_ids)
     if p == "webhook":
         return publish_to_webhook(scan, integ, base_url, product_ids)
-    return {"platform": p, "ok": False, "error": f"פלטפורמה לא נתמכת: {platform}", "published_count": 0, "failed_count": 0}
+    return {"platform": p, "ok": False, "error": f"Unsupported platform: {platform}", "published_count": 0, "failed_count": 0}
 
 
 def run_enabled_auto_publishers(

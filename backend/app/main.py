@@ -559,16 +559,16 @@ def list_samples():
     samples = []
     meta = {
         "mens_grooming_shelf.jpg": {
-            "title": "מדף טיפוח לגבר (7-Eleven)",
+            "title": "Men's Grooming Shelf (7-Eleven)",
             "subtitle": "Nivea Men, Axe, Rexona, Gatsby, Taft, Garnier Men",
         },
         "skincare_cosmetics_shelf.jpg": {
-            "title": "מדף קוסמטיקה וטיפוח פנים",
+            "title": "Skincare & Cosmetics Shelf",
             "subtitle": "Maybelline, Srichand, Mediheal, Rojukiss, Protex",
         },
     }
     for p in sorted(SAMPLES_DIR.glob("*.jpg")):
-        info = meta.get(p.name, {"title": p.stem, "subtitle": "תמונת מדף לדוגמה"})
+        info = meta.get(p.name, {"title": p.stem, "subtitle": "Sample shelf photo"})
         samples.append(
             {
                 "id": p.name,

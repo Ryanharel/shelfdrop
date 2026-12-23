@@ -20,6 +20,30 @@ interface Props {
   onWalletUpdated: (updated: WalletStatus) => void;
 }
 
+const BILLING_COPY = {
+  en: {
+    checkoutOpened: "Checkout opened in a new tab. Credits are added automatically after payment.",
+    creditsAdded: "Credits added successfully.",
+    checkoutFailed: "Checkout failed",
+    unlimitedBadge: "PRO · ∞",
+    unlimitedBanner: "Unlimited Premium VIP plan is active on your account — all exports and direct store uploads are free.",
+  },
+  th: {
+    checkoutOpened: "เปิดหน้าชำระเงินในแท็บใหม่แล้ว เครดิตจะเข้าบัญชีอัตโนมัติหลังชำระเงิน",
+    creditsAdded: "เติมเครดิตเรียบร้อยแล้ว",
+    checkoutFailed: "ไม่สามารถเปิดหน้าชำระเงินได้",
+    unlimitedBadge: "PRO · ∞",
+    unlimitedBanner: "บัญชีของคุณใช้งานแพ็กเกจพรีเมียมไม่จำกัด — ส่งออกไฟล์และอัปโหลดขึ้นร้านฟรีทั้งหมด",
+  },
+  he: {
+    checkoutOpened: "דף התשלום נפתח בלשונית חדשה. הקרדיטים יתווספו אוטומטית לאחר התשלום.",
+    creditsAdded: "הקרדיטים נוספו בהצלחה.",
+    checkoutFailed: "התשלום נכשל",
+    unlimitedBadge: "PRO · ∞",
+    unlimitedBanner: "מנוי פרמיום ללא הגבלה פעיל בחשבונך — כל הייצואים וההעלאות לחנויות בחינם.",
+  },
+} as const;
+
 export const BillingModal: React.FC<Props> = ({
   wallet,
   shortfallNotice,
@@ -27,6 +51,7 @@ export const BillingModal: React.FC<Props> = ({
   onWalletUpdated,
 }) => {
   const { lang, t } = useI18n();
+  const bc = BILLING_COPY[lang];
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -39,14 +64,14 @@ export const BillingModal: React.FC<Props> = ({
       const res = await api.checkoutPlan(planId);
       if (res.mode === "live_redirect" && res.checkout_url) {
         window.open(res.checkout_url, "_blank", "noopener,noreferrer");
-        setSuccessMsg("Checkout opened in a new tab. Credits are added automatically after payment.");
+        setSuccessMsg(bc.checkoutOpened);
       } else {
-        setSuccessMsg(res.message || "Credits added successfully!");
+        setSuccessMsg(res.message || bc.creditsAdded);
         const fresh = await api.getWallet();
         onWalletUpdated(fresh);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Checkout failed");
+      setErrorMsg(err instanceof Error ? err.message : bc.checkoutFailed);
     } finally {
       setBuyingId(null);
     }
@@ -74,14 +99,11 @@ export const BillingModal: React.FC<Props> = ({
               }`}
             >
               {wallet.plan_name === "unlimited" ? (
-                <>
-                  <Sparkles className="w-4 h-4 text-violet-600" />
-                  ∞ Unlimited PRO
-                </>
+                <span className="font-mono-num">{bc.unlimitedBadge}</span>
               ) : (
                 <>
-                  <Coins className="w-4 h-4 text-amber-600" />
-                  {wallet.credits_balance} {t.btnCredits}
+                  <Coins className="w-4 h-4 text-[#78808A]" />
+                  <span className="font-mono-num">{wallet.credits_balance}</span> {t.btnCredits}
                 </>
               )}
             </div>
@@ -112,9 +134,9 @@ export const BillingModal: React.FC<Props> = ({
           )}
 
           {wallet.plan_name === "unlimited" && (
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-violet-50 to-fuchsia-50 border border-violet-200 text-violet-950 text-xs font-bold flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-violet-600 shrink-0" />
-              <span>∞ Unlimited Premium VIP Plan is active on your account — all exports and direct store uploads are completely free!</span>
+            <div className="p-3.5 rounded-[12px] bg-[#111315] text-white text-xs font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
+              <span>{bc.unlimitedBanner}</span>
             </div>
           )}
 
