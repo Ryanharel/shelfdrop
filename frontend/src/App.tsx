@@ -434,6 +434,18 @@ export default function App() {
               text: "Shopify connected via 1-Click OAuth! You can now auto-publish directly to your Shopify store.",
             });
             window.history.replaceState({}, "", "/");
+          } else if (window.location.search.includes("shopee_connected=1")) {
+            setStatusBanner({
+              kind: "ok",
+              text: "Shopee connected via 1-Click OAuth! You can now auto-publish directly to Shopee.",
+            });
+            window.history.replaceState({}, "", "/");
+          } else if (window.location.search.includes("tiktok_connected=1")) {
+            setStatusBanner({
+              kind: "ok",
+              text: "TikTok Shop connected via 1-Click OAuth! You can now auto-publish directly to TikTok Shop.",
+            });
+            window.history.replaceState({}, "", "/");
           }
         }
       } catch (err) {
@@ -662,11 +674,15 @@ export default function App() {
     return false;
   };
 
-  const handlePublishPlatform = async (platform: "shopify" | "woocommerce" | "webhook") => {
+  const handlePublishPlatform = async (
+    platform: "shopify" | "woocommerce" | "shopee" | "tiktok" | "webhook"
+  ) => {
     if (!activeScan || !integrations) return;
     const isReady =
       (platform === "shopify" && integrations.shopify_ready) ||
       (platform === "woocommerce" && integrations.woo_ready) ||
+      (platform === "shopee" && integrations.shopee_ready) ||
+      (platform === "tiktok" && integrations.tiktok_ready) ||
       (platform === "webhook" && integrations.webhook_ready);
 
     if (!isReady) {
@@ -881,6 +897,8 @@ export default function App() {
     return [
       integrations.shopify_ready,
       integrations.woo_ready,
+      integrations.shopee_ready,
+      integrations.tiktok_ready,
       integrations.webhook_ready,
       integrations.has_gemini_key,
       integrations.has_serpapi_key,
@@ -1607,14 +1625,14 @@ export default function App() {
                         <Rocket className="w-4 h-4 text-indigo-600" />
                         {t.autoPublishLabel}
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                         <button
                           onClick={() => handlePublishPlatform("shopify")}
                           disabled={publishingPlatform !== null}
-                          className={`min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border transition ${
+                          className={`min-h-[44px] px-3 rounded-[10px] text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
                             integrations?.shopify_ready
-                              ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
-                              : "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                              ? "bg-[#15803D] border-[#15803D] text-white hover:opacity-95"
+                              : "bg-white border-[#111315]/15 text-[#111315] hover:bg-[#FAF9F6]"
                           }`}
                         >
                           {publishingPlatform === "shopify" ? (
@@ -1626,12 +1644,66 @@ export default function App() {
                         </button>
 
                         <button
+                          onClick={() => handlePublishPlatform("shopee")}
+                          disabled={publishingPlatform !== null}
+                          className={`min-h-[44px] px-3 rounded-[10px] text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+                            integrations?.shopee_ready
+                              ? "bg-[#C93D1D] border-[#C93D1D] text-white hover:bg-[#AD3216]"
+                              : "bg-white border-[#111315]/15 text-[#111315] hover:bg-[#FAF9F6]"
+                          }`}
+                        >
+                          {publishingPlatform === "shopee" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Store className="w-4 h-4" />
+                          )}
+                          {integrations?.shopee_ready
+                            ? lang === "he"
+                              ? "העלה ל-Shopee API"
+                              : lang === "th"
+                              ? "ส่งขึ้น Shopee API"
+                              : "Publish to Shopee"
+                            : lang === "he"
+                            ? "חבר Shopee API"
+                            : lang === "th"
+                            ? "เชื่อมต่อ Shopee API"
+                            : "Connect Shopee API"}
+                        </button>
+
+                        <button
+                          onClick={() => handlePublishPlatform("tiktok")}
+                          disabled={publishingPlatform !== null}
+                          className={`min-h-[44px] px-3 rounded-[10px] text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+                            integrations?.tiktok_ready
+                              ? "bg-[#111315] border-[#111315] text-white hover:bg-[#26292E]"
+                              : "bg-white border-[#111315]/15 text-[#111315] hover:bg-[#FAF9F6]"
+                          }`}
+                        >
+                          {publishingPlatform === "tiktok" ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Rocket className="w-4 h-4" />
+                          )}
+                          {integrations?.tiktok_ready
+                            ? lang === "he"
+                              ? "העלה ל-TikTok Shop"
+                              : lang === "th"
+                              ? "ส่งขึ้น TikTok Shop"
+                              : "Publish to TikTok"
+                            : lang === "he"
+                            ? "חבר TikTok Shop API"
+                            : lang === "th"
+                            ? "เชื่อมต่อ TikTok API"
+                            : "Connect TikTok API"}
+                        </button>
+
+                        <button
                           onClick={() => handlePublishPlatform("woocommerce")}
                           disabled={publishingPlatform !== null}
-                          className={`min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border transition ${
+                          className={`min-h-[44px] px-3 rounded-[10px] text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
                             integrations?.woo_ready
-                              ? "bg-violet-600 border-violet-600 text-white hover:bg-violet-700"
-                              : "bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100"
+                              ? "bg-[#111315] border-[#111315] text-white hover:bg-[#26292E]"
+                              : "bg-white border-[#111315]/15 text-[#111315] hover:bg-[#FAF9F6]"
                           }`}
                         >
                           {publishingPlatform === "woocommerce" ? (
@@ -1645,10 +1717,10 @@ export default function App() {
                         <button
                           onClick={() => handlePublishPlatform("webhook")}
                           disabled={publishingPlatform !== null}
-                          className={`min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border transition ${
+                          className={`min-h-[44px] px-3 rounded-[10px] text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
                             integrations?.webhook_ready
-                              ? "bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700"
-                              : "bg-white border-slate-300 text-slate-800 hover:bg-slate-100"
+                              ? "bg-[#111315] border-[#111315] text-white hover:bg-[#26292E]"
+                              : "bg-white border-[#111315]/15 text-[#111315] hover:bg-[#FAF9F6]"
                           }`}
                         >
                           {publishingPlatform === "webhook" ? (

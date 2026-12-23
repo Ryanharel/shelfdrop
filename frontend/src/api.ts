@@ -134,7 +134,11 @@ export const api = {
     req<{ ok: boolean; message: string }>(`/api/integrations/test/${platform}`, {
       method: "POST",
     }),
-  publishScan: (scanId: string, platform: "shopify" | "woocommerce" | "webhook", productIds?: string[]) =>
+  publishScan: (
+    scanId: string,
+    platform: "shopify" | "woocommerce" | "shopee" | "tiktok" | "webhook",
+    productIds?: string[]
+  ) =>
     req<{ result: PublishResult; scan: ScanRecord; credits_balance: number }>(
       `/api/scans/${scanId}/publish/${platform}`,
       {
@@ -276,6 +280,15 @@ export const api = {
       body: JSON.stringify({ query: query || null, lang }),
     }),
 
+  uploadProductPhotos: (productId: string, files: FileList | File[]) => {
+    const fd = new FormData();
+    Array.from(files).slice(0, 6).forEach((f) => fd.append("files", f));
+    return req<ProductItem>(`/api/products/${productId}/photos`, {
+      method: "POST",
+      body: fd,
+    });
+  },
+
   generateStudioPackshot: (productId: string) =>
     req<ProductItem>(`/api/products/${productId}/studio-packshot`, {
       method: "POST",
@@ -304,7 +317,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
-  publishMasterCatalog: (platform: "shopify" | "woocommerce" | "webhook") =>
+  publishMasterCatalog: (platform: "shopify" | "woocommerce" | "shopee" | "tiktok" | "webhook") =>
     req<{ result: PublishResult; catalog: ScanRecord; credits_balance: number }>(
       `/api/catalog/publish/${platform}`,
       { method: "POST" }
@@ -340,7 +353,14 @@ export const api = {
     URL.revokeObjectURL(url);
   },
 
-  // --- 1-Click Shopify OAuth ---
+  // --- 1-Click OAuth (Google, Shopify, Shopee, TikTok) ---
+  getOAuthStatus: () =>
+    req<{
+      google: { enabled: boolean };
+      shopify: { enabled: boolean; callback_url: string };
+      shopee: { enabled: boolean; callback_url: string };
+      tiktok: { enabled: boolean; callback_url: string };
+    }>("/api/oauth/status"),
   getShopifyOAuthConfig: () => req<{ enabled: boolean }>("/api/oauth/shopify/config"),
   startShopifyOAuth: (shopDomain: string) =>
     req<{ authorize_url: string; shop: string; state: string }>("/api/oauth/shopify/start", {
@@ -348,6 +368,16 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shop_domain: shopDomain }),
     }),
+  startShopeeOAuth: (region = "TH") =>
+    req<{ authorize_url: string; state: string; region: string }>(
+      `/api/oauth/shopee/start?region=${encodeURIComponent(region)}`,
+      { method: "POST" }
+    ),
+  startTikTokOAuth: (region = "US") =>
+    req<{ authorize_url: string; state: string; region: string }>(
+      `/api/oauth/tiktok/start?region=${encodeURIComponent(region)}`,
+      { method: "POST" }
+    ),
 
   // --- Instant Unified Storefront (/s/:slug) & Seller Orders ---
   getMyStore: () =>

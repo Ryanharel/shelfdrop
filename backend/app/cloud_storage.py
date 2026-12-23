@@ -129,6 +129,38 @@ def upload_public_crop_bytes(filename: str, data: bytes, content_type: Optional[
     return f"/api/media/crops/{safe}"
 
 
+def upload_storage_object(bucket: str, object_path: str, data: bytes, content_type: str = "application/octet-stream") -> bool:
+    """Uploads an arbitrary object (e.g. cache JSON) to a Supabase Storage bucket."""
+    if not is_supabase_enabled() or not object_path:
+        return False
+    sb_url, _ = get_supabase_config()
+    clean_path = "/".join(quote(seg) for seg in object_path.strip("/").split("/") if seg)
+    url = f"{sb_url}/storage/v1/object/{bucket}/{clean_path}"
+    headers = _storage_headers(content_type)
+    headers["x-upsert"] = "true"
+    try:
+        resp = _get_http_client().post(url, content=data, headers=headers)
+        return resp.status_code in (200, 201)
+    except Exception:
+        return False
+
+
+def download_storage_object(bucket: str, object_path: str) -> Optional[bytes]:
+    """Downloads an arbitrary object (e.g. cache JSON) from a Supabase Storage bucket."""
+    if not is_supabase_enabled() or not object_path:
+        return None
+    sb_url, _ = get_supabase_config()
+    clean_path = "/".join(quote(seg) for seg in object_path.strip("/").split("/") if seg)
+    url = f"{sb_url}/storage/v1/object/authenticated/{bucket}/{clean_path}"
+    try:
+        resp = _get_http_client().get(url, headers=_storage_headers())
+        if resp.status_code == 200:
+            return resp.content
+    except Exception:
+        pass
+    return None
+
+
 def delete_storage_objects(bucket: str, filenames: list[str]) -> int:
     """Deletes objects from Supabase Storage bucket."""
     clean = [Path(f).name for f in filenames if f]

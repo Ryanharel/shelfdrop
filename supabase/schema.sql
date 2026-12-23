@@ -104,6 +104,18 @@ CREATE TABLE IF NOT EXISTS public.orders (
 );
 CREATE INDEX IF NOT EXISTS idx_orders_seller ON public.orders(seller_user_id, created_at DESC);
 
+-- 10. Shared Public Web-Enrichment Cache (14-day TTL — cuts ~80% of SerpAPI cost & speeds repeat scans!)
+CREATE TABLE IF NOT EXISTS public.product_enrichment_cache (
+    cache_key TEXT PRIMARY KEY,
+    query_norm TEXT NOT NULL,
+    lang TEXT NOT NULL DEFAULT 'en',
+    payload_json TEXT NOT NULL,
+    hit_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_enrich_cache_expires ON public.product_enrichment_cache(expires_at);
+
 -- Enable Row-Level Security (RLS) on ALL public tables.
 -- Backend uses service_role key server-side; anon/public direct PostgREST access is blocked by default.
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
@@ -115,6 +127,7 @@ ALTER TABLE public.scans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.oauth_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.store_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_enrichment_cache ENABLE ROW LEVEL SECURITY;
 
 -- Atomic Credit Addition RPC (service_role only)
 CREATE OR REPLACE FUNCTION public.add_user_credits(

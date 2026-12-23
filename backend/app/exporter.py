@@ -23,17 +23,42 @@ def _resolve_image_url(product: ProductItem, base_url: str) -> str:
     return f"{base_url.rstrip('/')}{rel}"
 
 
-def _resolve_gallery_urls(product: ProductItem, base_url: str, max_images: int = 5) -> list[str]:
+def _resolve_gallery_urls(product: ProductItem, base_url: str, max_images: int = 8) -> list[str]:
     primary = _resolve_image_url(product, base_url)
     urls: list[str] = []
     if primary:
         urls.append(primary)
-    for cand in product.web_image_candidates or []:
-        if cand and cand.startswith("http") and cand not in urls:
-            urls.append(cand)
+    # Include seller-uploaded extra angle photos first (crucial for unbranded garments!), then official web photos
+    for cand in list(product.extra_photo_urls or []) + list(product.web_image_candidates or []):
+        if not cand:
+            continue
+        full = cand if (cand.startswith("http://") or cand.startswith("https://")) else f"{base_url.rstrip('/')}{cand}"
+        if full not in urls:
+            urls.append(full)
         if len(urls) >= max_images:
             break
     return urls
+
+
+def _variant_combinations(p: ProductItem) -> list[tuple[str, str, str]]:
+    """
+    Returns [(opt1_val, opt2_val, sku_suffix)] for size/color combinations.
+    If no sizes or colors are set, returns a single default row.
+    """
+    sizes = [s.strip() for s in (p.sizes or []) if s.strip()]
+    colors = [c.strip() for c in (p.colors or []) if c.strip()]
+    if sizes and colors:
+        out = []
+        for s in sizes:
+            for c in colors:
+                suf = f"-{re.sub(r'[^A-Z0-9]+', '', s.upper())[:6]}-{re.sub(r'[^A-Z0-9]+', '', c.upper())[:6]}"
+                out.append((s, c, suf))
+        return out
+    if sizes:
+        return [(s, "", f"-{re.sub(r'[^A-Z0-9]+', '', s.upper())[:6]}") for s in sizes]
+    if colors:
+        return [(c, "", f"-{re.sub(r'[^A-Z0-9]+', '', c.upper())[:6]}") for c in colors]
+    return [(p.variant or "Default Title", "", "")]
 
 
 def _build_rich_html(p: ProductItem) -> str:
@@ -66,6 +91,8 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
         "Published",
         "Option1 Name",
         "Option1 Value",
+        "Option2 Name",
+        "Option2 Value",
         "Variant SKU",
         "Variant Grams",
         "Variant Inventory Tracker",
@@ -90,47 +117,69 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
             continue
         handle = _slugify(f"{p.title}-{p.sku}", p.id)
         body_html = _build_rich_html(p)
-        gallery = _resolve_gallery_urls(p, base_url, max_images=5)
-        img_url = gallery[0] if gallery else ""
+        gallery = _resolve_gallery_urls(p, base_url, max_images=8)
         compare_at = f"{p.sell_price * 1.2:.2f}" if p.sell_price > 0 else ""
-        writer.writerow([
-            handle,
-            p.title,
-            body_html,
-            p.brand or scan.store_name,
-            p.category or "Retail",
-            p.category,
-            ", ".join(p.tags),
-            "TRUE",
-            "Title",
-            p.variant or "Default Title",
-            p.sku,
-            "200",
-            "shopify",
-            max(1, p.facing_count * 5),
-            "deny",
-            "manual",
-            f"{p.sell_price:.2f}",
-            compare_at,
-            "TRUE",
-            "TRUE",
-            p.barcode or "",
-            img_url,
-            "1",
-            p.title,
-            "active",
-        ])
-        # Additional official gallery images for this product (positions 2..5)
-        for pos, extra_img in enumerate(gallery[1:], start=2):
+
+        sizes = [s.strip() for s in (p.sizes or []) if s.strip()]
+        colors = [c.strip() for c in (p.colors or []) if c.strip()]
+        opt1_name = "Size" if sizes else ("Color" if colors else "Title")
+        opt2_name = "Color" if (sizes and colors) else ""
+        combos = _variant_combinations(p)
+
+        for v_idx, (v1, v2, suf) in enumerate(combos):
+            img_for_row = gallery[v_idx] if v_idx < len(gallery) else ""
+            img_pos = str(v_idx + 1) if img_for_row else ""
+            if v_idx == 0:
+                writer.writerow([
+                    handle,
+                    p.title,
+                    body_html,
+                    p.brand or scan.store_name,
+                    p.category or "Retail",
+                    p.category,
+                    ", ".join(p.tags),
+                    "TRUE",
+                    opt1_name,
+                    v1,
+                    opt2_name,
+                    v2,
+                    f"{p.sku}{suf}",
+                    "200",
+                    "shopify",
+                    max(1, p.facing_count * 5),
+                    "deny",
+                    "manual",
+                    f"{p.sell_price:.2f}",
+                    compare_at,
+                    "TRUE",
+                    "TRUE",
+                    p.barcode or "",
+                    img_for_row,
+                    img_pos,
+                    p.title if img_for_row else "",
+                    "active",
+                ])
+            else:
+                writer.writerow([
+                    handle, "", "", "", "", "", "", "",
+                    "", v1, "", v2,
+                    f"{p.sku}{suf}",
+                    "200", "shopify", max(1, p.facing_count * 5), "deny", "manual",
+                    f"{p.sell_price:.2f}", compare_at, "TRUE", "TRUE", p.barcode or "",
+                    img_for_row, img_pos, p.title if img_for_row else "", "",
+                ])
+
+        # Any remaining gallery images beyond variant row count
+        for pos, extra_img in enumerate(gallery[len(combos):], start=len(combos) + 1):
             writer.writerow([
-                handle, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+                handle, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
                 extra_img, str(pos), p.title, "",
             ])
     return buf.getvalue()
 
 
 def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
-    """Produces a WooCommerce native CSV Product Importer file with UTF-8 BOM."""
+    """Produces a WooCommerce native CSV Product Importer file with UTF-8 BOM + Size/Color attributes."""
     buf = io.StringIO()
     buf.write("\ufeff")
     headers = [
@@ -149,6 +198,14 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
         "Tags",
         "Images",
         "Brands",
+        "Attribute 1 name",
+        "Attribute 1 value(s)",
+        "Attribute 1 visible",
+        "Attribute 1 global",
+        "Attribute 2 name",
+        "Attribute 2 value(s)",
+        "Attribute 2 visible",
+        "Attribute 2 global",
     ]
     writer = csv.writer(buf)
     writer.writerow(headers)
@@ -156,9 +213,12 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
     for p in scan.products:
         if not p.published:
             continue
-        all_imgs = _resolve_gallery_urls(p, base_url, max_images=5)
+        all_imgs = _resolve_gallery_urls(p, base_url, max_images=8)
+        sizes = [s.strip() for s in (p.sizes or []) if s.strip()]
+        colors = [c.strip() for c in (p.colors or []) if c.strip()]
+        has_vars = bool(sizes or colors)
         writer.writerow([
-            "simple",
+            "variable" if has_vars else "simple",
             p.sku,
             p.title,
             1,
@@ -173,12 +233,20 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
             ", ".join(p.tags),
             ", ".join(all_imgs),
             p.brand,
+            "Size" if sizes else "",
+            ", ".join(sizes),
+            1 if sizes else "",
+            1 if sizes else "",
+            "Color" if colors else "",
+            ", ".join(colors),
+            1 if colors else "",
+            1 if colors else "",
         ])
     return buf.getvalue()
 
 
 def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
-    """Produces a Shopee Thailand / Lazada Seller Center Mass-Upload compatible CSV (UTF-8 BOM)."""
+    """Produces a Shopee Thailand / Lazada Seller Center Mass-Upload CSV (UTF-8 BOM) with variations & multi-photo gallery."""
     buf = io.StringIO()
     buf.write("\ufeff")
     headers = [
@@ -187,12 +255,17 @@ def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
         "Product Description",
         "SKU",
         "Brand",
+        "Variation Name",
+        "Option for Variation",
         "Price",
         "Currency",
         "Stock",
         "Barcode / GTIN",
         "Cover Image URL",
         "Image 2 URL",
+        "Image 3 URL",
+        "Image 4 URL",
+        "Image 5 URL",
         "Weight (kg)",
         "Status",
     ]
@@ -202,23 +275,35 @@ def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
     for p in scan.products:
         if not p.published:
             continue
-        primary_img = _resolve_image_url(p, base_url)
-        alt_img = p.web_image_url if (p.web_image_url and p.web_image_url != primary_img) else ""
-        writer.writerow([
-            p.category,
-            p.title,
-            p.description or p.title,
-            p.sku,
-            p.brand or "No Brand",
-            f"{p.sell_price:.2f}",
-            scan.sell_currency,
-            max(1, p.facing_count * 5),
-            p.barcode or "",
-            primary_img,
-            alt_img,
-            "0.25",
-            "Active",
-        ])
+        imgs = _resolve_gallery_urls(p, base_url, max_images=5)
+        while len(imgs) < 5:
+            imgs.append("")
+        sizes = [s.strip() for s in (p.sizes or []) if s.strip()]
+        colors = [c.strip() for c in (p.colors or []) if c.strip()]
+        var_name = "Size / Color" if (sizes and colors) else ("Size" if sizes else ("Color" if colors else ""))
+        combos = _variant_combinations(p)
+        for v1, v2, suf in combos:
+            opt_val = f"{v1} / {v2}".strip(" /") if (sizes or colors) else ""
+            writer.writerow([
+                p.category,
+                p.title,
+                p.description or p.title,
+                f"{p.sku}{suf}",
+                p.brand or "No Brand",
+                var_name,
+                opt_val,
+                f"{p.sell_price:.2f}",
+                scan.sell_currency,
+                max(1, p.facing_count * 5),
+                p.barcode or "",
+                imgs[0],
+                imgs[1],
+                imgs[2],
+                imgs[3],
+                imgs[4],
+                "0.25",
+                "Active",
+            ])
     return buf.getvalue()
 
 
@@ -283,6 +368,8 @@ def export_ebay_csv(scan: ScanRecord, base_url: str) -> str:
         "*StartPrice",
         "*Quantity",
         "C:Brand",
+        "C:Size",
+        "C:Color",
         "Product:UPC",
         "PicURL",
         "*Description",
@@ -293,7 +380,6 @@ def export_ebay_csv(scan: ScanRecord, base_url: str) -> str:
     for p in scan.products:
         if not p.published:
             continue
-        # eBay titles are strictly capped at 80 characters
         ebay_title = (p.title or "Retail Item")[:80]
         subtitle = (p.short_summary or p.variant or "")[:55]
         desc_parts = [f"<p>{p.description or p.title}</p>"]
@@ -303,21 +389,23 @@ def export_ebay_csv(scan: ScanRecord, base_url: str) -> str:
             desc_parts.append(f"<p><strong>How to use:</strong> {p.how_to_use}</p>")
         if p.specs:
             desc_parts.append(f"<p><strong>Specs:</strong> {p.specs}</p>")
-        img_url = _resolve_image_url(p, base_url)
+        gallery_pipe = "|".join(_resolve_gallery_urls(p, base_url, max_images=8))
         writer.writerow([
             "Add",
             p.sku,
-            "26395",  # Health & Beauty default eBay US leaf category (seller can refine)
+            "26395",
             ebay_title,
             subtitle,
-            "1000",  # Brand New
+            "1000",
             "FixedPrice",
             "GTC",
             f"{max(0.99, p.sell_price):.2f}",
             max(1, p.facing_count * 5),
             p.brand or "Unbranded",
+            ", ".join(p.sizes) if p.sizes else (p.variant or ""),
+            ", ".join(p.colors) if p.colors else "",
             p.barcode or "Does not apply",
-            img_url,
+            gallery_pipe,
             "".join(desc_parts),
         ])
     return buf.getvalue()
@@ -346,6 +434,11 @@ def export_amazon_csv(scan: ScanRecord, base_url: str) -> str:
         "bullet_point2",
         "bullet_point3",
         "main_image_url",
+        "other_image_url1",
+        "other_image_url2",
+        "other_image_url3",
+        "size_name",
+        "color_name",
         "generic_keywords",
     ]
     writer = csv.writer(buf)
@@ -360,7 +453,9 @@ def export_amazon_csv(scan: ScanRecord, base_url: str) -> str:
         b1 = hl[0] if len(hl) > 0 else (p.short_summary or p.title)
         b2 = hl[1] if len(hl) > 1 else (p.specs or f"Category: {p.category}")
         b3 = hl[2] if len(hl) > 2 else (p.how_to_use or "Authentic retail stock, fast shipping")
-        img_url = _resolve_image_url(p, base_url)
+        imgs = _resolve_gallery_urls(p, base_url, max_images=4)
+        while len(imgs) < 4:
+            imgs.append("")
         writer.writerow([
             p.sku,
             code,
@@ -376,7 +471,12 @@ def export_amazon_csv(scan: ScanRecord, base_url: str) -> str:
             b1[:250],
             b2[:250],
             b3[:250],
-            img_url,
+            imgs[0],
+            imgs[1],
+            imgs[2],
+            imgs[3],
+            ", ".join(p.sizes) if p.sizes else (p.variant or ""),
+            ", ".join(p.colors) if p.colors else "",
             ", ".join(p.tags)[:250],
         ])
     return buf.getvalue()

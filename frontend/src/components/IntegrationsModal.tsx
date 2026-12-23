@@ -228,6 +228,9 @@ export const IntegrationsModal: React.FC<Props> = ({
   const [tab, setTab] = useState<TabId>("stores");
   const [openGuide, setOpenGuide] = useState<Record<string, boolean>>({});
   const [shopifyOauthEnabled, setShopifyOauthEnabled] = useState(false);
+  const [shopeeOauthEnabled, setShopeeOauthEnabled] = useState(false);
+  const [tiktokOauthEnabled, setTiktokOauthEnabled] = useState(false);
+  const [oauthCallbacks, setOauthCallbacks] = useState<{ shopify?: string; shopee?: string; tiktok?: string }>({});
 
   // Store APIs
   const [shopifyDomain, setShopifyDomain] = useState(integrations.shopify_shop_domain);
@@ -239,6 +242,22 @@ export const IntegrationsModal: React.FC<Props> = ({
   const [wooKey, setWooKey] = useState("");
   const [wooSecret, setWooSecret] = useState("");
   const [wooAuto, setWooAuto] = useState(integrations.woo_auto_publish);
+
+  // Shopee Open Platform Partner API (Thailand & SEA)
+  const [shopeePartnerId, setShopeePartnerId] = useState(integrations.shopee_partner_id || "");
+  const [shopeePartnerKey, setShopeePartnerKey] = useState("");
+  const [shopeeShopId, setShopeeShopId] = useState(integrations.shopee_shop_id || "");
+  const [shopeeToken, setShopeeToken] = useState("");
+  const [shopeeRegion, setShopeeRegion] = useState(integrations.shopee_region || "TH");
+  const [shopeeAuto, setShopeeAuto] = useState(Boolean(integrations.shopee_auto_publish));
+
+  // TikTok Shop Partner API (US & Thailand)
+  const [tiktokAppKey, setTiktokAppKey] = useState(integrations.tiktok_app_key || "");
+  const [tiktokAppSecret, setTiktokAppSecret] = useState("");
+  const [tiktokCipher, setTiktokCipher] = useState(integrations.tiktok_shop_cipher || "");
+  const [tiktokToken, setTiktokToken] = useState("");
+  const [tiktokRegion, setTiktokRegion] = useState(integrations.tiktok_region || "US");
+  const [tiktokAuto, setTiktokAuto] = useState(Boolean(integrations.tiktok_auto_publish));
 
   const [webhookUrl, setWebhookUrl] = useState(integrations.webhook_url);
   const [webhookKey, setWebhookKey] = useState("");
@@ -267,10 +286,49 @@ export const IntegrationsModal: React.FC<Props> = ({
 
   useEffect(() => {
     api
-      .getShopifyOAuthConfig()
-      .then((res) => setShopifyOauthEnabled(Boolean(res.enabled)))
-      .catch(() => setShopifyOauthEnabled(false));
+      .getOAuthStatus()
+      .then((res) => {
+        setShopifyOauthEnabled(Boolean(res.shopify?.enabled));
+        setShopeeOauthEnabled(Boolean(res.shopee?.enabled));
+        setTiktokOauthEnabled(Boolean(res.tiktok?.enabled));
+        setOauthCallbacks({
+          shopify: res.shopify?.callback_url,
+          shopee: res.shopee?.callback_url,
+          tiktok: res.tiktok?.callback_url,
+        });
+      })
+      .catch(() => {});
   }, []);
+
+  const handleShopeeOneClick = async () => {
+    setOauthConnecting(true);
+    try {
+      const res = await api.startShopeeOAuth(shopeeRegion);
+      window.location.href = res.authorize_url;
+    } catch (err) {
+      setTestResults((prev) => ({
+        ...prev,
+        shopee: { ok: false, message: err instanceof Error ? err.message : "Shopee OAuth failed" },
+      }));
+    } finally {
+      setOauthConnecting(false);
+    }
+  };
+
+  const handleTikTokOneClick = async () => {
+    setOauthConnecting(true);
+    try {
+      const res = await api.startTikTokOAuth(tiktokRegion);
+      window.location.href = res.authorize_url;
+    } catch (err) {
+      setTestResults((prev) => ({
+        ...prev,
+        tiktok: { ok: false, message: err instanceof Error ? err.message : "TikTok OAuth failed" },
+      }));
+    } finally {
+      setOauthConnecting(false);
+    }
+  };
 
   const toggleGuide = (id: string) =>
     setOpenGuide((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -312,6 +370,20 @@ export const IntegrationsModal: React.FC<Props> = ({
         woo_consumer_secret: wooSecret.trim() || undefined,
         woo_auto_publish: wooAuto,
 
+        shopee_partner_id: shopeePartnerId.trim(),
+        shopee_partner_key: shopeePartnerKey.trim() || undefined,
+        shopee_shop_id: shopeeShopId.trim(),
+        shopee_access_token: shopeeToken.trim() || undefined,
+        shopee_region: shopeeRegion,
+        shopee_auto_publish: shopeeAuto,
+
+        tiktok_app_key: tiktokAppKey.trim(),
+        tiktok_app_secret: tiktokAppSecret.trim() || undefined,
+        tiktok_shop_cipher: tiktokCipher.trim(),
+        tiktok_access_token: tiktokToken.trim() || undefined,
+        tiktok_region: tiktokRegion,
+        tiktok_auto_publish: tiktokAuto,
+
         webhook_url: webhookUrl.trim(),
         webhook_api_key: webhookKey.trim() || undefined,
         webhook_platform_label: webhookLabel.trim() || "TikTok Shop / Webhook",
@@ -331,6 +403,10 @@ export const IntegrationsModal: React.FC<Props> = ({
       setShopifyToken("");
       setWooKey("");
       setWooSecret("");
+      setShopeePartnerKey("");
+      setShopeeToken("");
+      setTiktokAppSecret("");
+      setTiktokToken("");
       setWebhookKey("");
       setSerpKey("");
       setCseKey("");
@@ -640,6 +716,269 @@ export const IntegrationsModal: React.FC<Props> = ({
                   {c.wooAuto}
                 </label>
                 {renderTestStatus("woocommerce")}
+              </div>
+
+              {/* Shopee Open Platform Partner API (Thailand & SEA) */}
+              <div className="p-4 rounded-2xl border border-[#111315]/15 bg-[#FAF9F6] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-[#111315]">
+                      Shopee Open Platform API (TH / SEA)
+                    </span>
+                    {integrations.shopee_ready && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-[6px] bg-emerald-50 text-[#15803D] font-medium">
+                        {c.connected}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {shopeeOauthEnabled && (
+                      <button
+                        type="button"
+                        onClick={handleShopeeOneClick}
+                        disabled={oauthConnecting}
+                        className="text-xs px-3 py-1.5 rounded-[8px] bg-[#C93D1D] text-white font-medium hover:bg-[#AD3216]"
+                      >
+                        {lang === "he"
+                          ? "חבר Shopee בלחיצה"
+                          : lang === "th"
+                          ? "เชื่อมต่อ Shopee ในคลิกเดียว"
+                          : "Connect Shopee (1-Click)"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleTest("shopee")}
+                      disabled={testing.shopee}
+                      className="text-xs px-3 py-1.5 rounded-[8px] bg-white border border-[#111315]/15 text-[#111315] font-medium hover:bg-[#F3F2EE] flex items-center gap-1"
+                    >
+                      {testing.shopee && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {c.testBtn}
+                    </button>
+                  </div>
+                </div>
+
+                {renderGuideBox("shopee", [
+                  "Register a Partner App at open.shopee.com (App Type: Seller In-House or Public App).",
+                  `Set Redirect URL to: ${oauthCallbacks.shopee || "https://shelfdropai.xyz/api/oauth/shopee/callback"}`,
+                  "Paste Partner ID, Partner Key, Shop ID & Access Token below (or set SHOPEE_PARTNER_ID/KEY in Vercel for 1-Click OAuth).",
+                ])}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">Partner ID</label>
+                    <input
+                      type="text"
+                      value={shopeePartnerId}
+                      onChange={(e) => setShopeePartnerId(e.target.value)}
+                      placeholder="2001234"
+                      className="w-full px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                      dir="ltr"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">
+                      Partner Key{" "}
+                      {integrations.has_shopee_partner_key && (
+                        <span className="font-mono-num text-[#15803D]">({integrations.shopee_partner_key_masked})</span>
+                      )}
+                    </label>
+                    <input
+                      type="password"
+                      value={shopeePartnerKey}
+                      onChange={(e) => setShopeePartnerKey(e.target.value)}
+                      placeholder="shpk_••••••••"
+                      className="w-full px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                      dir="ltr"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">Shop ID & Region</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={shopeeShopId}
+                        onChange={(e) => setShopeeShopId(e.target.value)}
+                        placeholder="123456789"
+                        className="flex-1 px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                        dir="ltr"
+                      />
+                      <select
+                        value={shopeeRegion}
+                        onChange={(e) => setShopeeRegion(e.target.value)}
+                        className="px-2 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs font-mono-num"
+                      >
+                        <option value="TH">TH</option>
+                        <option value="SG">SG</option>
+                        <option value="MY">MY</option>
+                        <option value="VN">VN</option>
+                        <option value="PH">PH</option>
+                        <option value="US">US</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">
+                      Shop Access Token{" "}
+                      {integrations.has_shopee_token && (
+                        <span className="font-mono-num text-[#15803D]">({integrations.shopee_access_token_masked})</span>
+                      )}
+                    </label>
+                    <input
+                      type="password"
+                      value={shopeeToken}
+                      onChange={(e) => setShopeeToken(e.target.value)}
+                      placeholder="access_token"
+                      className="w-full px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                      dir="ltr"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-medium text-[#4B525A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={shopeeAuto}
+                    onChange={(e) => setShopeeAuto(e.target.checked)}
+                    className="w-4 h-4 accent-[#C93D1D] rounded"
+                  />
+                  {lang === "he"
+                    ? "העלה טיוטות ל-Shopee אוטומטית אחרי כל סריקה"
+                    : lang === "th"
+                    ? "ส่งสินค้าไปยัง Shopee อัตโนมัติหลังสแกนเสร็จ"
+                    : "Auto-publish drafts to Shopee after every shelf scan"}
+                </label>
+                {renderTestStatus("shopee")}
+              </div>
+
+              {/* TikTok Shop Partner Open API (US & Thailand) */}
+              <div className="p-4 rounded-2xl border border-[#111315]/15 bg-[#FAF9F6] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-[#111315]">
+                      TikTok Shop Partner API (US / TH)
+                    </span>
+                    {integrations.tiktok_ready && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-[6px] bg-emerald-50 text-[#15803D] font-medium">
+                        {c.connected}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {tiktokOauthEnabled && (
+                      <button
+                        type="button"
+                        onClick={handleTikTokOneClick}
+                        disabled={oauthConnecting}
+                        className="text-xs px-3 py-1.5 rounded-[8px] bg-[#111315] text-white font-medium hover:bg-[#26292E]"
+                      >
+                        {lang === "he"
+                          ? "חבר TikTok Shop בלחיצה"
+                          : lang === "th"
+                          ? "เชื่อมต่อ TikTok Shop ในคลิกเดียว"
+                          : "Connect TikTok Shop (1-Click)"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleTest("tiktok")}
+                      disabled={testing.tiktok}
+                      className="text-xs px-3 py-1.5 rounded-[8px] bg-white border border-[#111315]/15 text-[#111315] font-medium hover:bg-[#F3F2EE] flex items-center gap-1"
+                    >
+                      {testing.tiktok && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {c.testBtn}
+                    </button>
+                  </div>
+                </div>
+
+                {renderGuideBox("tiktok", [
+                  "Create a Custom or Public App at partner.tiktokshop.com with Product Write scope.",
+                  `Set Redirect URL to: ${oauthCallbacks.tiktok || "https://shelfdropai.xyz/api/oauth/tiktok/callback"}`,
+                  "Paste App Key, App Secret, Shop Cipher & Access Token below (or set TIKTOK_APP_KEY/SECRET in Vercel for 1-Click OAuth).",
+                ])}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">App Key</label>
+                    <input
+                      type="text"
+                      value={tiktokAppKey}
+                      onChange={(e) => setTiktokAppKey(e.target.value)}
+                      placeholder="6abc123def"
+                      className="w-full px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                      dir="ltr"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">
+                      App Secret{" "}
+                      {integrations.has_tiktok_app_secret && (
+                        <span className="font-mono-num text-[#15803D]">({integrations.tiktok_app_secret_masked})</span>
+                      )}
+                    </label>
+                    <input
+                      type="password"
+                      value={tiktokAppSecret}
+                      onChange={(e) => setTiktokAppSecret(e.target.value)}
+                      placeholder="secret_••••••••"
+                      className="w-full px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                      dir="ltr"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">Shop Cipher & Region</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={tiktokCipher}
+                        onChange={(e) => setTiktokCipher(e.target.value)}
+                        placeholder="ROW_xxxxxxxx"
+                        className="flex-1 px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                        dir="ltr"
+                      />
+                      <select
+                        value={tiktokRegion}
+                        onChange={(e) => setTiktokRegion(e.target.value)}
+                        className="px-2 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs font-mono-num"
+                      >
+                        <option value="US">US</option>
+                        <option value="TH">TH</option>
+                        <option value="UK">UK</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#4B525A] mb-1">
+                      Access Token{" "}
+                      {integrations.has_tiktok_token && (
+                        <span className="font-mono-num text-[#15803D]">({integrations.tiktok_access_token_masked})</span>
+                      )}
+                    </label>
+                    <input
+                      type="password"
+                      value={tiktokToken}
+                      onChange={(e) => setTiktokToken(e.target.value)}
+                      placeholder="TTP_••••••••"
+                      className="w-full px-3 py-2 rounded-[8px] border border-[#111315]/15 bg-white text-xs"
+                      dir="ltr"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-medium text-[#4B525A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tiktokAuto}
+                    onChange={(e) => setTiktokAuto(e.target.checked)}
+                    className="w-4 h-4 accent-[#111315] rounded"
+                  />
+                  {lang === "he"
+                    ? "העלה טיוטות ל-TikTok Shop אוטומטית אחרי כל סריקה"
+                    : lang === "th"
+                    ? "ส่งสินค้าไปยัง TikTok Shop อัตโนมัติหลังสแกนเสร็จ"
+                    : "Auto-publish drafts to TikTok Shop after every shelf scan"}
+                </label>
+                {renderTestStatus("tiktok")}
               </div>
 
               {/* TikTok Shop / Custom Webhook Card */}

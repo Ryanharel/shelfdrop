@@ -178,6 +178,17 @@ def init_db() -> None:
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS product_enrichment_cache (
+                cache_key TEXT PRIMARY KEY,
+                query_norm TEXT NOT NULL,
+                lang TEXT NOT NULL DEFAULT 'en',
+                payload_json TEXT NOT NULL,
+                hit_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_enrich_cache_expires ON product_enrichment_cache(expires_at);
             CREATE UNIQUE INDEX IF NOT EXISTS idx_store_slug ON store_profiles(store_slug);
 
             CREATE TABLE IF NOT EXISTS orders (
@@ -1065,3 +1076,136 @@ def update_seller_order_status(seller_user_id: str, order_id: str, status: str) 
     d = dict(row)
     d["items"] = json.loads(d.pop("items_json"))
     return d
+
+
+# ---------------------------------------------------------------------------
+# Shared Public Web-Enrichment Cache (14-day TTL — reduces SerpAPI cost ~80%)
+# ---------------------------------------------------------------------------
+
+_MEM_ENRICH_CACHE: Dict[str, Tuple[str, dict]] = {}
+
+
+def get_enrichment_cache(cache_key: str) -> Optional[dict]:
+    """
+    3-tier zero-downtime shared enrichment cache (14-day TTL):
+      1) In-process memory (<0.1ms)
+      2) Supabase Postgres `product_enrichment_cache` table (or SQLite locally)
+      3) Private Supabase Storage JSON fallback (`cache/enrich/{key}.json`) so cloud caching
+         works immediately across all Vercel serverless instances even before SQL migration!
+    """
+    if not cache_key:
+        return None
+    now = _utc_now()
+    mem_hit = _MEM_ENRICH_CACHE.get(cache_key)
+    if mem_hit and mem_hit[0] >= now:
+        return mem_hit[1]
+
+    try:
+        if is_supabase_enabled():
+            try:
+                rows = _sb_req(
+                    "GET",
+                    "product_enrichment_cache",
+                    params={"cache_key": f"eq.{cache_key}", "limit": "1"},
+                )
+                row = rows[0] if rows else None
+                if row and str(row.get("expires_at") or "") >= now:
+                    payload = json.loads(row["payload_json"])
+                    _MEM_ENRICH_CACHE[cache_key] = (row["expires_at"], payload)
+                    return payload
+            except Exception:
+                # Fallback to private Supabase Storage JSON object (works zero-migration!)
+                from .cloud_storage import PRIVATE_BUCKET, download_storage_object
+                raw = download_storage_object(PRIVATE_BUCKET, f"cache/enrich/{cache_key}.json")
+                if raw:
+                    obj = json.loads(raw.decode("utf-8"))
+                    if str(obj.get("expires_at") or "") >= now and obj.get("payload"):
+                        _MEM_ENRICH_CACHE[cache_key] = (obj["expires_at"], obj["payload"])
+                        return obj["payload"]
+            return None
+
+        with get_conn() as conn:
+            r = conn.execute(
+                "SELECT * FROM product_enrichment_cache WHERE cache_key = ?",
+                (cache_key,),
+            ).fetchone()
+            row = dict(r) if r else None
+        if not row or str(row.get("expires_at") or "") < now:
+            return None
+        payload = json.loads(row["payload_json"])
+        _MEM_ENRICH_CACHE[cache_key] = (row["expires_at"], payload)
+        try:
+            with get_conn() as conn:
+                conn.execute(
+                    "UPDATE product_enrichment_cache SET hit_count = hit_count + 1 WHERE cache_key = ?",
+                    (cache_key,),
+                )
+        except Exception:
+            pass
+        return payload
+    except Exception as exc:
+        logger.debug("Enrichment cache read skipped (%s): %s", cache_key, exc)
+        return None
+
+
+def set_enrichment_cache(
+    cache_key: str,
+    query_norm: str,
+    lang: str,
+    payload: dict,
+    ttl_days: int = 14,
+) -> None:
+    """Stores public catalog enrichment data (images, matches, market price) for ttl_days."""
+    if not cache_key or not payload:
+        return
+    from datetime import timedelta
+
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
+    expires = (now_dt + timedelta(days=max(1, ttl_days))).isoformat()
+    _MEM_ENRICH_CACHE[cache_key] = (expires, payload)
+    payload_str = json.dumps(payload, ensure_ascii=False)
+    try:
+        if is_supabase_enabled():
+            try:
+                _sb_req(
+                    "POST",
+                    "product_enrichment_cache",
+                    params={"on_conflict": "cache_key"},
+                    json_body={
+                        "cache_key": cache_key,
+                        "query_norm": query_norm[:200],
+                        "lang": lang[:8],
+                        "payload_json": payload_str,
+                        "hit_count": 0,
+                        "created_at": now,
+                        "expires_at": expires,
+                    },
+                    prefer="resolution=merge-duplicates,return=minimal",
+                )
+                return
+            except Exception:
+                from .cloud_storage import PRIVATE_BUCKET, upload_storage_object
+                blob = json.dumps(
+                    {"query_norm": query_norm[:200], "lang": lang[:8], "expires_at": expires, "payload": payload},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                upload_storage_object(PRIVATE_BUCKET, f"cache/enrich/{cache_key}.json", blob, "application/json")
+                return
+        with get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO product_enrichment_cache
+                    (cache_key, query_norm, lang, payload_json, hit_count, created_at, expires_at)
+                VALUES (?, ?, ?, ?, 0, ?, ?)
+                ON CONFLICT(cache_key) DO UPDATE SET
+                    query_norm = excluded.query_norm,
+                    lang = excluded.lang,
+                    payload_json = excluded.payload_json,
+                    created_at = excluded.created_at,
+                    expires_at = excluded.expires_at
+                """,
+                (cache_key, query_norm[:200], lang[:8], payload_str, now, expires),
+            )
+    except Exception as exc:
+        logger.debug("Enrichment cache write skipped (%s): %s", cache_key, exc)

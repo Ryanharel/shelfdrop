@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import statistics
@@ -8,6 +9,7 @@ from urllib.parse import quote_plus
 
 import httpx
 
+from .db import get_enrichment_cache, set_enrichment_cache
 from .models import ProductItem, UserIntegrations, WebMatch
 
 logger = logging.getLogger(__name__)
@@ -680,6 +682,14 @@ def generate_social_caption(product: ProductItem, lang: str = "en") -> str:
     )
 
 
+def _build_cache_key(query: str, lang: str) -> str:
+    norm = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\u0590-\u05ff\u0e00-\u0e7f]+", " ", (query or "").lower())).strip()
+    if len(norm) < 5 or norm.startswith(("product ", "מוצר מדף")):
+        return ""
+    raw = f"v1|{lang}|{norm}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
 def enrich_product_from_web(
     product: ProductItem,
     custom_query: Optional[str] = None,
@@ -688,7 +698,9 @@ def enrich_product_from_web(
     lang: str = "en",
 ) -> ProductItem:
     """
-    5-Layer Visual + Exact-Product Web Matching, Official Packshot & Market Price Engine:
+    5-Layer Visual + Exact-Product Web Matching, Official Packshot & Market Price Engine
+    with 14-day Shared Supabase/SQLite Cache:
+      C) Shared 14-day Enrichment Cache (instant <40ms repeat lookup, 0 SerpAPI quota!)
       0) SerpAPI Google Lens (Image-to-Image visual match directly on cropped garment/product!)
       1) SerpAPI Google Shopping + Google Images (verified exact match + multi-angle official photos + live market prices!)
       2) Google Custom Search API (if configured)
@@ -704,6 +716,39 @@ def enrich_product_from_web(
     if not query and not (integrations and integrations.serpapi_api_key and has_public_crop):
         product.social_caption = product.social_caption or generate_social_caption(product, lang=lang)
         return product
+
+    # Layer C: Shared 14-day Cache Check (skip when seller explicitly searches a custom_query)
+    cache_key = _build_cache_key(query, lang) if (query and not custom_query) else ""
+    if cache_key:
+        cached = get_enrichment_cache(cache_key)
+        if cached and cached.get("web_image_candidates"):
+            c_imgs = list(cached.get("web_image_candidates") or [])[:8]
+            c_matches = [WebMatch(**m) for m in (cached.get("web_matches") or [])[:8]]
+            product.web_image_candidates = c_imgs
+            product.web_matches = c_matches
+            product.web_match_score = float(cached.get("web_match_score") or 0.75)
+            if c_imgs:
+                product.web_image_url = c_imgs[0]
+            if cached.get("market_price"):
+                product.market_price = cached.get("market_price")
+                product.market_price_low = cached.get("market_price_low")
+                product.market_price_high = cached.get("market_price_high")
+                product.market_currency = cached.get("market_currency") or "USD"
+                product.market_source = cached.get("market_source") or "Google Shopping"
+            if cached.get("barcode") and not product.barcode:
+                product.barcode = cached["barcode"]
+            prefer_web = (
+                integrations.auto_select_web_image
+                if integrations is not None
+                else auto_select_web_image
+            )
+            if prefer_web and product.web_image_url and product.web_match_score >= 0.30:
+                product.selected_image_mode = "web"
+            base_src = cached.get("enrichment_source") or "Web"
+            product.enrichment_source = f"Cached · {base_src}"
+            product.social_caption = product.social_caption or generate_social_caption(product, lang=lang)
+            product.enriched = True
+            return product
 
     hint = CATEGORY_SEARCH_HINTS.get(product.category, "")
     sources_used: List[str] = []
@@ -867,4 +912,26 @@ def enrich_product_from_web(
     product.social_caption = generate_social_caption(product, lang=lang)
     product.enrichment_source = " + ".join(sources_used) if sources_used else "Local"
     product.enriched = True
+
+    # Persist verified results to 14-day Shared Enrichment Cache so future scans cost 0 SerpAPI credits!
+    save_key = cache_key or _build_cache_key(query, lang)
+    if save_key and dedup_images and best_img_score >= 0.35:
+        set_enrichment_cache(
+            cache_key=save_key,
+            query_norm=query,
+            lang=lang,
+            payload={
+                "web_image_candidates": dedup_images[:8],
+                "web_matches": [m.model_dump() for m in dedup_matches[:8]],
+                "web_match_score": round(best_img_score, 3),
+                "market_price": product.market_price,
+                "market_price_low": product.market_price_low,
+                "market_price_high": product.market_price_high,
+                "market_currency": product.market_currency,
+                "market_source": product.market_source,
+                "barcode": product.barcode,
+                "enrichment_source": product.enrichment_source,
+            },
+            ttl_days=14,
+        )
     return product

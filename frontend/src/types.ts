@@ -93,6 +93,8 @@ export interface ProductItem {
   highlights?: string[];
   how_to_use?: string;
   specs?: string;
+  sizes?: string[];
+  colors?: string[];
   shelf_price: number | null;
   shelf_currency: string;
   sell_price: number;
@@ -112,6 +114,7 @@ export interface ProductItem {
   selected_image_mode: ImageMode;
   web_image_url?: string | null;
   web_image_candidates: string[];
+  extra_photo_urls?: string[];
   web_matches: WebMatch[];
   barcode?: string | null;
   ocr_raw_text: string;
@@ -215,6 +218,26 @@ export interface IntegrationsView {
   woo_consumer_secret_masked: string;
   woo_auto_publish: boolean;
   woo_ready: boolean;
+
+  shopee_partner_id?: string;
+  has_shopee_partner_key?: boolean;
+  shopee_partner_key_masked?: string;
+  shopee_shop_id?: string;
+  has_shopee_token?: boolean;
+  shopee_access_token_masked?: string;
+  shopee_region?: string;
+  shopee_auto_publish?: boolean;
+  shopee_ready?: boolean;
+
+  tiktok_app_key?: string;
+  has_tiktok_app_secret?: boolean;
+  tiktok_app_secret_masked?: string;
+  tiktok_shop_cipher?: string;
+  has_tiktok_token?: boolean;
+  tiktok_access_token_masked?: string;
+  tiktok_region?: string;
+  tiktok_auto_publish?: boolean;
+  tiktok_ready?: boolean;
 
   webhook_url: string;
   has_webhook_key: boolean;

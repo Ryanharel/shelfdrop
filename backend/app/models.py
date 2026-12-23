@@ -49,16 +49,18 @@ class ProductItem(BaseModel):
     title: str
     brand: str = ""
     variant: str = ""
-    category: str = "Personal Care"
+    category: str = "General Merchandise"
     short_summary: str = ""
     description: str = ""
     highlights: List[str] = Field(default_factory=list)
     how_to_use: str = ""
     specs: str = ""
+    sizes: List[str] = Field(default_factory=list)
+    colors: List[str] = Field(default_factory=list)
     shelf_price: Optional[float] = None
     shelf_currency: str = "THB"
     sell_price: float = 0.0
-    sell_currency: str = "ILS"
+    sell_currency: str = "USD"
     market_price: Optional[float] = None
     market_price_low: Optional[float] = None
     market_price_high: Optional[float] = None
@@ -74,6 +76,7 @@ class ProductItem(BaseModel):
     selected_image_mode: Literal["crop", "studio", "web"] = "studio"
     web_image_url: Optional[str] = None
     web_image_candidates: List[str] = Field(default_factory=list)
+    extra_photo_urls: List[str] = Field(default_factory=list)
     web_matches: List[WebMatch] = Field(default_factory=list)
     barcode: Optional[str] = None
     ocr_raw_text: str = ""
@@ -153,7 +156,23 @@ class UserIntegrations(BaseModel):
     woo_consumer_secret: str = ""
     woo_auto_publish: bool = False
 
-    # 5. TikTok Shop / Custom Store Webhook API
+    # 5. Shopee Open Platform Partner API (Thailand & SEA)
+    shopee_partner_id: str = ""
+    shopee_partner_key: str = ""
+    shopee_shop_id: str = ""
+    shopee_access_token: str = ""
+    shopee_region: str = "TH"
+    shopee_auto_publish: bool = False
+
+    # 6. TikTok Shop Partner API (US & Thailand)
+    tiktok_app_key: str = ""
+    tiktok_app_secret: str = ""
+    tiktok_shop_cipher: str = ""
+    tiktok_access_token: str = ""
+    tiktok_region: str = "US"
+    tiktok_auto_publish: bool = False
+
+    # 7. Custom Store Webhook / Make.com / Zapier API
     webhook_url: str = ""
     webhook_api_key: str = ""
     webhook_platform_label: str = "TikTok Shop / Webhook"
@@ -170,6 +189,9 @@ class ProductUpdateRequest(BaseModel):
     highlights: Optional[List[str]] = None
     how_to_use: Optional[str] = None
     specs: Optional[str] = None
+    sizes: Optional[List[str]] = None
+    colors: Optional[List[str]] = None
+    extra_photo_urls: Optional[List[str]] = None
     shelf_price: Optional[float] = None
     sell_price: Optional[float] = None
     facing_count: Optional[int] = None

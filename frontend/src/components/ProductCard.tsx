@@ -91,10 +91,16 @@ export const ProductCard: React.FC<Props> = ({
   const c = CARD_COPY[lang];
   const activeImg = getActiveProductImage(product);
 
-  // Collect official web gallery photos + studio fallback for clean thumbnail switcher below image
+  // Collect official web gallery photos + seller-uploaded extra angles for clean thumbnail switcher below image
   const webPhotos = Array.from(
-    new Set([product.web_image_url, ...(product.web_image_candidates || [])].filter(Boolean) as string[])
-  ).slice(0, 5);
+    new Set(
+      [
+        product.web_image_url,
+        ...(product.extra_photo_urls || []),
+        ...(product.web_image_candidates || []),
+      ].filter(Boolean) as string[]
+    )
+  ).slice(0, 6);
 
   return (
     <div
@@ -232,6 +238,27 @@ export const ProductCard: React.FC<Props> = ({
               </li>
             ))}
           </ul>
+        )}
+
+        {((product.sizes && product.sizes.length > 0) || (product.colors && product.colors.length > 0)) && (
+          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            {(product.sizes || []).slice(0, 6).map((sz) => (
+              <span
+                key={sz}
+                className="px-1.5 py-0.5 rounded bg-[#F3F2EE] border border-[#111315]/10 text-[10px] font-mono-num text-[#111315]"
+              >
+                {sz}
+              </span>
+            ))}
+            {(product.colors || []).slice(0, 3).map((clr) => (
+              <span
+                key={clr}
+                className="px-1.5 py-0.5 rounded bg-white border border-[#111315]/15 text-[10px] text-[#4B525A]"
+              >
+                {clr}
+              </span>
+            ))}
+          </div>
         )}
 
         {/* Signature Price-Tag Summary (tabular-nums) */}

@@ -1,14 +1,15 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
+  Camera,
   Check,
   Copy,
   ExternalLink,
   Globe,
   Loader2,
+  Plus,
   Save,
   Search,
   Share2,
-  Sparkles,
   X,
 } from "lucide-react";
 import { api } from "../api";
@@ -168,6 +169,12 @@ export const ProductModal: React.FC<Props> = ({
   const [socialCaption, setSocialCaption] = useState(product.social_caption);
   const [selectedMode, setSelectedMode] = useState<ImageMode>(product.selected_image_mode);
   const [webImg, setWebImg] = useState<string | null | undefined>(product.web_image_url);
+  const [sizes, setSizes] = useState<string[]>(product.sizes || []);
+  const [colors, setColors] = useState<string[]>(product.colors || []);
+  const [customSize, setCustomSize] = useState("");
+  const [customColor, setCustomColor] = useState("");
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const extraPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [searchQuery, setSearchQuery] = useState(
     `${product.brand ? product.brand + " " : ""}${product.title}`.trim()
   );
@@ -176,6 +183,26 @@ export const ProductModal: React.FC<Props> = ({
   const [enriching, setEnriching] = useState(false);
   const [copied, setCopied] = useState(false);
   const [currentProduct, setCurrentProduct] = useState<ProductItem>(product);
+
+  const toggleChip = (list: string[], setList: (v: string[]) => void, val: string) => {
+    setList(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
+  };
+
+  const handleUploadExtraPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingPhotos(true);
+    try {
+      const updated = await api.uploadProductPhotos(currentProduct.id, files);
+      setCurrentProduct(updated);
+      onUpdated(updated);
+      if (updated.extra_photo_urls && updated.extra_photo_urls.length > 0 && !webImg) {
+        setWebImg(updated.extra_photo_urls[0]);
+        setSelectedMode("web");
+      }
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -193,6 +220,8 @@ export const ProductModal: React.FC<Props> = ({
           .filter(Boolean),
         how_to_use: howToUse,
         specs,
+        sizes,
+        colors,
         shelf_price: shelfPrice ? parseFloat(shelfPrice) : null,
         sell_price: sellPrice ? parseFloat(sellPrice) : 0,
         facing_count: Math.max(1, parseInt(facingCount, 10) || 1),
@@ -241,8 +270,14 @@ export const ProductModal: React.FC<Props> = ({
       : currentProduct.studio_crop_url;
 
   const galleryCandidates = Array.from(
-    new Set([webImg, ...(currentProduct.web_image_candidates || [])].filter(Boolean) as string[])
-  ).slice(0, 8);
+    new Set(
+      [
+        webImg,
+        ...(currentProduct.extra_photo_urls || []),
+        ...(currentProduct.web_image_candidates || []),
+      ].filter(Boolean) as string[]
+    )
+  ).slice(0, 10);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -318,10 +353,42 @@ export const ProductModal: React.FC<Props> = ({
               ))}
             </div>
 
-            {/* Official Web Photo Gallery */}
-            {galleryCandidates.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700">{c.pickPhotoTitle}</div>
+            {/* Official Web + Seller Extra Angle Photo Gallery */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-[#111315]">{c.pickPhotoTitle}</div>
+                <input
+                  ref={extraPhotoInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    handleUploadExtraPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingPhotos}
+                  onClick={() => extraPhotoInputRef.current?.click()}
+                  className="min-h-[34px] px-2.5 rounded-[8px] border border-[#111315]/20 bg-white hover:bg-[#FAF9F6] text-[#111315] text-[11px] font-medium flex items-center gap-1 transition-colors"
+                >
+                  {uploadingPhotos ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {lang === "he"
+                      ? "+ הוסף זוויות צילום"
+                      : lang === "th"
+                      ? "+ เพิ่มรูปหลายมุม"
+                      : "+ Add Angle Photos"}
+                  </span>
+                </button>
+              </div>
+              {galleryCandidates.length > 0 && (
                 <div className="grid grid-cols-4 gap-2">
                   {galleryCandidates.map((imgUrl, idx) => (
                     <button
@@ -331,18 +398,18 @@ export const ProductModal: React.FC<Props> = ({
                         setWebImg(imgUrl);
                         setSelectedMode("web");
                       }}
-                      className={`aspect-square rounded-xl border-2 bg-white p-1 overflow-hidden transition ${
+                      className={`aspect-square rounded-[10px] border bg-white p-1 overflow-hidden transition-colors ${
                         selectedMode === "web" && webImg === imgUrl
-                          ? "border-emerald-500 ring-2 ring-emerald-500/20"
-                          : "border-slate-200 hover:border-indigo-300"
+                          ? "border-[#111315] ring-1 ring-[#111315]"
+                          : "border-[#111315]/15 hover:border-[#111315]/40"
                       }`}
                     >
                       <img src={imgUrl} alt="" className="w-full h-full object-contain" />
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Re-Search Web Box */}
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
@@ -438,6 +505,123 @@ export const ProductModal: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Apparel / Product Size & Color Variants (exported automatically to Shopify / Woo / Shopee / eBay / Amazon) */}
+            <div className="p-3.5 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10 space-y-3">
+              <div className="text-xs font-semibold text-[#111315]">
+                {lang === "he"
+                  ? "וריאנטים — מידות וצבעים (מיוצא אוטומטית ל-Shopify / Shopee / Woo / eBay)"
+                  : lang === "th"
+                  ? "ตัวเลือกสินค้า — ไซส์และสี (ส่งออกอัตโนมัติไปยัง Shopee / Shopify / Woo)"
+                  : "Variants — Sizes & Colors (exported as variant rows to Shopify, Shopee, Woo & eBay)"}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-[#4B525A]">
+                  {lang === "he" ? "מידות:" : lang === "th" ? "ไซส์:" : "Sizes:"}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {["XS", "S", "M", "L", "XL", "XXL", "Free Size", "38", "39", "40", "41", "42", "43"].map((sz) => {
+                    const active = sizes.includes(sz);
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => toggleChip(sizes, setSizes, sz)}
+                        className={`min-h-[30px] px-2.5 rounded-[7px] text-[11px] font-mono-num font-medium border transition-colors ${
+                          active
+                            ? "bg-[#111315] border-[#111315] text-white"
+                            : "bg-white border-[#111315]/15 text-[#4B525A] hover:border-[#111315]/40"
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={customSize}
+                      onChange={(e) => setCustomSize(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && customSize.trim()) {
+                          e.preventDefault();
+                          if (!sizes.includes(customSize.trim())) setSizes([...sizes, customSize.trim()]);
+                          setCustomSize("");
+                        }
+                      }}
+                      placeholder={lang === "he" ? "+ מידה" : lang === "th" ? "+ เพิ่มไซส์" : "+ Custom"}
+                      className="w-20 px-2 py-1 rounded-[7px] border border-[#111315]/15 bg-white text-[11px]"
+                    />
+                    {customSize.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!sizes.includes(customSize.trim())) setSizes([...sizes, customSize.trim()]);
+                          setCustomSize("");
+                        }}
+                        className="p-1 rounded-[7px] bg-[#111315] text-white"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-[#4B525A]">
+                  {lang === "he" ? "צבעים:" : lang === "th" ? "สี:" : "Colors:"}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {["Black", "White", "Navy", "Beige", "Grey", "Red", "Olive", "Pink"].map((clr) => {
+                    const active = colors.includes(clr);
+                    return (
+                      <button
+                        key={clr}
+                        type="button"
+                        onClick={() => toggleChip(colors, setColors, clr)}
+                        className={`min-h-[30px] px-2.5 rounded-[7px] text-[11px] font-medium border transition-colors ${
+                          active
+                            ? "bg-[#C93D1D] border-[#C93D1D] text-white"
+                            : "bg-white border-[#111315]/15 text-[#4B525A] hover:border-[#111315]/40"
+                        }`}
+                      >
+                        {clr}
+                      </button>
+                    );
+                  })}
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={customColor}
+                      onChange={(e) => setCustomColor(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && customColor.trim()) {
+                          e.preventDefault();
+                          if (!colors.includes(customColor.trim())) setColors([...colors, customColor.trim()]);
+                          setCustomColor("");
+                        }
+                      }}
+                      placeholder={lang === "he" ? "+ צבע" : lang === "th" ? "+ เพิ่มสี" : "+ Color"}
+                      className="w-20 px-2 py-1 rounded-[7px] border border-[#111315]/15 bg-white text-[11px]"
+                    />
+                    {customColor.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!colors.includes(customColor.trim())) setColors([...colors, customColor.trim()]);
+                          setCustomColor("");
+                        }}
+                        className="p-1 rounded-[7px] bg-[#C93D1D] text-white"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -529,18 +713,18 @@ export const ProductModal: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-200/70 space-y-2">
+            <div className="p-3.5 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <label className="text-xs font-semibold text-[#111315] flex items-center gap-1.5">
+                  <Share2 className="w-3.5 h-3.5 text-[#4B525A]" />
                   {c.captionLabel}
                 </label>
                 <button
                   type="button"
                   onClick={copyCaption}
-                  className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-1"
+                  className="text-xs font-medium text-[#111315] hover:underline flex items-center gap-1"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
                   {copied ? c.copied : c.copy}
                 </button>
               </div>
@@ -548,7 +732,7 @@ export const ProductModal: React.FC<Props> = ({
                 rows={3}
                 value={socialCaption}
                 onChange={(e) => setSocialCaption(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs"
+                className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-xs"
               />
             </div>
           </div>

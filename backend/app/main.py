@@ -97,6 +97,14 @@ from .oauth_shopify import (
     exchange_shopify_callback,
     get_shopify_oauth_config,
 )
+from .marketplace_oauth import (
+    build_shopee_authorize_url,
+    build_tiktok_authorize_url,
+    exchange_shopee_callback,
+    exchange_tiktok_callback,
+    get_shopee_oauth_config,
+    get_tiktok_oauth_config,
+)
 from .pipeline import compute_sell_price, run_shelf_scan_pipeline
 from .publishers import publish_scan_to_platform, test_platform_connection
 from .vision_ai import generate_ai_white_studio_packshot
@@ -287,6 +295,20 @@ class IntegrationsUpdateRequest(BaseModel):
     woo_consumer_secret: Optional[str] = None
     woo_auto_publish: Optional[bool] = None
 
+    shopee_partner_id: Optional[str] = None
+    shopee_partner_key: Optional[str] = None
+    shopee_shop_id: Optional[str] = None
+    shopee_access_token: Optional[str] = None
+    shopee_region: Optional[str] = None
+    shopee_auto_publish: Optional[bool] = None
+
+    tiktok_app_key: Optional[str] = None
+    tiktok_app_secret: Optional[str] = None
+    tiktok_shop_cipher: Optional[str] = None
+    tiktok_access_token: Optional[str] = None
+    tiktok_region: Optional[str] = None
+    tiktok_auto_publish: Optional[bool] = None
+
     webhook_url: Optional[str] = None
     webhook_api_key: Optional[str] = None
     webhook_platform_label: Optional[str] = None
@@ -332,7 +354,27 @@ def _serialize_integrations(integ: UserIntegrations) -> dict:
         "woo_consumer_secret_masked": _mask_secret(integ.woo_consumer_secret),
         "woo_auto_publish": integ.woo_auto_publish,
         "woo_ready": bool(integ.woo_store_url and integ.woo_consumer_key and integ.woo_consumer_secret),
-        # Webhook / TikTok Shop
+        # Shopee Open Platform Partner API
+        "shopee_partner_id": integ.shopee_partner_id,
+        "has_shopee_partner_key": bool(integ.shopee_partner_key),
+        "shopee_partner_key_masked": _mask_secret(integ.shopee_partner_key),
+        "shopee_shop_id": integ.shopee_shop_id,
+        "has_shopee_token": bool(integ.shopee_access_token),
+        "shopee_access_token_masked": _mask_secret(integ.shopee_access_token),
+        "shopee_region": integ.shopee_region,
+        "shopee_auto_publish": integ.shopee_auto_publish,
+        "shopee_ready": bool(integ.shopee_shop_id and integ.shopee_access_token),
+        # TikTok Shop Partner API
+        "tiktok_app_key": integ.tiktok_app_key,
+        "has_tiktok_app_secret": bool(integ.tiktok_app_secret),
+        "tiktok_app_secret_masked": _mask_secret(integ.tiktok_app_secret),
+        "tiktok_shop_cipher": integ.tiktok_shop_cipher,
+        "has_tiktok_token": bool(integ.tiktok_access_token),
+        "tiktok_access_token_masked": _mask_secret(integ.tiktok_access_token),
+        "tiktok_region": integ.tiktok_region,
+        "tiktok_auto_publish": integ.tiktok_auto_publish,
+        "tiktok_ready": bool(integ.tiktok_access_token and (integ.tiktok_app_key or get_tiktok_oauth_config()[0])),
+        # Webhook / Custom Store
         "webhook_url": integ.webhook_url,
         "has_webhook_key": bool(integ.webhook_api_key),
         "webhook_api_key_masked": _mask_secret(integ.webhook_api_key),
@@ -622,6 +664,10 @@ def api_update_integrations(body: IntegrationsUpdateRequest, user: dict = Depend
         "shopify_access_token",
         "woo_consumer_key",
         "woo_consumer_secret",
+        "shopee_partner_key",
+        "shopee_access_token",
+        "tiktok_app_secret",
+        "tiktok_access_token",
         "webhook_api_key",
     ):
         _apply_secret_field(updates, secret_key)
@@ -1109,6 +1155,52 @@ def api_enrich_single_product(
     return product
 
 
+@app.post("/api/products/{product_id}/photos")
+async def api_upload_product_extra_photos(
+    product_id: str,
+    files: List[UploadFile] = File(...),
+    user: dict = Depends(require_user),
+):
+    """
+    Uploads 1-6 additional angle photos for a single product (essential for unbranded clothing/items).
+    Normalizes to clean JPEG, uploads to public Supabase CDN, and appends to `extra_photo_urls`.
+    """
+    import io as _io
+    from PIL import Image as _Image, ImageOps as _ImageOps
+
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+
+    added_urls: List[str] = []
+    for f in (files or [])[:6]:
+        raw = await f.read()
+        if not raw or len(raw) > 15 * 1024 * 1024:
+            continue
+        try:
+            im = _ImageOps.exif_transpose(_Image.open(_io.BytesIO(raw))).convert("RGB")
+            im.thumbnail((1200, 1200), _Image.Resampling.LANCZOS)
+            buf = _io.BytesIO()
+            im.save(buf, format="JPEG", quality=88)
+            fname = f"{scan.id}_{product.id}_extra_{uuid.uuid4().hex[:6]}.jpg"
+            pub_url = upload_public_crop_bytes(fname, buf.getvalue(), "image/jpeg")
+            if pub_url and pub_url not in product.extra_photo_urls:
+                product.extra_photo_urls.append(pub_url)
+                added_urls.append(pub_url)
+            if pub_url and pub_url not in product.web_image_candidates:
+                product.web_image_candidates.append(pub_url)
+        except Exception as exc:
+            logger.warning("Failed processing extra angle photo: %s", exc)
+            continue
+
+    if not added_urls:
+        raise HTTPException(status_code=400, detail="No valid image files uploaded.")
+    product.extra_photo_urls = product.extra_photo_urls[:8]
+    save_user_scan(user["id"], scan)
+    return product
+
+
 @app.post("/api/products/{product_id}/studio-packshot")
 def api_generate_studio_packshot(
     product_id: str,
@@ -1376,7 +1468,30 @@ def api_publish_master_catalog(
     return {"result": res, "catalog": master, "credits_balance": remaining}
 
 
-# --- 1-Click Shopify OAuth 2.0 Connect ---
+# --- 1-Click OAuth 2.0 Connect (Google, Shopify, Shopee Open Platform, TikTok Shop) ---
+
+@app.get("/api/oauth/status")
+def api_oauth_status(request: Request):
+    base = _get_base_url(request)
+    sh_id, sh_sec = get_shopify_oauth_config()
+    sp_id, sp_key = get_shopee_oauth_config()
+    tt_key, tt_sec = get_tiktok_oauth_config()
+    return {
+        "google": {"enabled": bool(get_google_client_id())},
+        "shopify": {
+            "enabled": bool(sh_id and sh_sec),
+            "callback_url": f"{base}/api/oauth/shopify/callback",
+        },
+        "shopee": {
+            "enabled": bool(sp_id and sp_key),
+            "callback_url": f"{base}/api/oauth/shopee/callback",
+        },
+        "tiktok": {
+            "enabled": bool(tt_key and tt_sec),
+            "callback_url": f"{base}/api/oauth/tiktok/callback",
+        },
+    }
+
 
 @app.get("/api/oauth/shopify/config")
 def api_shopify_oauth_config():
@@ -1408,6 +1523,60 @@ def api_shopify_oauth_callback(request: Request):
     )
     save_user_config(user_id, integrations=updated)
     return RedirectResponse(url="/?shopify_connected=1")
+
+
+@app.post("/api/oauth/shopee/start")
+def api_shopee_oauth_start(
+    request: Request,
+    region: str = Query("TH"),
+    user: dict = Depends(require_user),
+):
+    base_url = _get_base_url(request)
+    redirect_uri = f"{base_url}/api/oauth/shopee/callback"
+    return build_shopee_authorize_url(user["id"], redirect_uri, region=region)
+
+
+@app.get("/api/oauth/shopee/callback")
+def api_shopee_oauth_callback(request: Request):
+    params = dict(request.query_params)
+    user_id, shop_id, access_token, region = exchange_shopee_callback(params)
+    integ = load_user_integrations(user_id)
+    updated = integ.model_copy(
+        update={
+            "shopee_shop_id": shop_id,
+            "shopee_access_token": access_token,
+            "shopee_region": region,
+        }
+    )
+    save_user_config(user_id, integrations=updated)
+    return RedirectResponse(url="/?shopee_connected=1")
+
+
+@app.post("/api/oauth/tiktok/start")
+def api_tiktok_oauth_start(
+    request: Request,
+    region: str = Query("US"),
+    user: dict = Depends(require_user),
+):
+    base_url = _get_base_url(request)
+    redirect_uri = f"{base_url}/api/oauth/tiktok/callback"
+    return build_tiktok_authorize_url(user["id"], redirect_uri, region=region)
+
+
+@app.get("/api/oauth/tiktok/callback")
+def api_tiktok_oauth_callback(request: Request):
+    params = dict(request.query_params)
+    user_id, shop_cipher, access_token, region = exchange_tiktok_callback(params)
+    integ = load_user_integrations(user_id)
+    updated = integ.model_copy(
+        update={
+            "tiktok_shop_cipher": shop_cipher,
+            "tiktok_access_token": access_token,
+            "tiktok_region": region,
+        }
+    )
+    save_user_config(user_id, integrations=updated)
+    return RedirectResponse(url="/?tiktok_connected=1")
 
 
 # --- Instant Unified Storefront (/s/{slug}) & Seller Orders ---
