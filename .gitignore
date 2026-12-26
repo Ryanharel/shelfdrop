@@ -17,6 +17,9 @@ __pycache__/
 *.pyc
 *.pt
 *.log
+supabase/.temp/
+supabase/.env
+supabase/.env.*
 
 .vercel
 .env*

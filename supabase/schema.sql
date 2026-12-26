@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS public.store_profiles (
     currency TEXT NOT NULL DEFAULT 'USD',
     updated_at TEXT NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_store_slug ON public.store_profiles(store_slug);
+-- Note: store_slug UNIQUE constraint already creates store_profiles_store_slug_key index.
 
 -- 9. Incoming Storefront Orders
 CREATE TABLE IF NOT EXISTS public.orders (
