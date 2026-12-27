@@ -18,7 +18,7 @@
       ]
     },
     {
-      "source": "/(about|contact|privacy)",
+      "source": "/(about|contact|privacy|guide)",
       "headers": [
         { "key": "Vary", "value": "Accept" }
       ]
@@ -39,7 +39,7 @@
       "destination": "/api/index.py"
     },
     {
-      "source": "/(about|contact|privacy)",
+      "source": "/(about|contact|privacy|guide)",
       "has": [
         { "type": "header", "key": "accept", "value": ".*text/markdown.*" }
       ],
@@ -50,12 +50,13 @@
     { "source": "/about", "destination": "/about.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/guide", "destination": "/guide.html" },
     { "source": "/login", "destination": "/app.html" },
     { "source": "/s/:slug", "destination": "/app.html" },
     { "source": "/store/:scanId", "destination": "/app.html" },
     { "source": "/p/:productId", "destination": "/app.html" },
     {
-      "source": "/((?!api/|assets/|icon\\.svg|og-image\\.png|manifest\\.json|sw\\.js|robots\\.txt|sitemap\\.xml|llms\\.txt|about\\.html|contact\\.html|privacy\\.html|app\\.html|index\\.html).*)",
+      "source": "/((?!api/|assets/|showcase/|icon\\.svg|og-image\\.png|manifest\\.json|sw\\.js|robots\\.txt|sitemap\\.xml|llms\\.txt|about\\.html|contact\\.html|privacy\\.html|guide\\.html|app\\.html|index\\.html).*)",
       "destination": "/api/index.py"
     }
   ]

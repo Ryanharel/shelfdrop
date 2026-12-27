@@ -89,9 +89,18 @@ from .exporter import (
     export_excel_csv,
     export_shopee_lazada_csv,
     export_shopify_csv,
+    export_whatnot_csv,
     export_woocommerce_csv,
 )
-from .models import ProductUpdateRequest, ScanPricingUpdateRequest, ScanRecord, UserIntegrations
+from .models import (
+    HandoffState,
+    ListingPreset,
+    ProductUpdateRequest,
+    SavedDescriptionTemplate,
+    ScanPricingUpdateRequest,
+    ScanRecord,
+    UserIntegrations,
+)
 from .oauth_shopify import (
     build_shopify_authorize_url,
     exchange_shopify_callback,
@@ -1102,8 +1111,17 @@ def api_update_product(
     scan, product = found
 
     updates = body.model_dump(exclude_unset=True)
+    if "sku" in updates and "sku_locked" not in updates:
+        updates["sku_locked"] = bool((updates.get("sku") or "").strip())
     for k, v in updates.items():
         setattr(product, k, v)
+
+    src_store = (updates.get("source_store") or "").strip()
+    if src_store:
+        st = load_user_settings(user["id"])
+        if src_store not in st.saved_sources:
+            st.saved_sources = [src_store] + list(st.saved_sources)[:29]
+            save_user_config(user["id"], settings=st)
 
     if "shelf_price" in updates and "sell_price" not in updates:
         product.sell_price = compute_sell_price(
@@ -1263,6 +1281,7 @@ def api_export_scan(
     scan_id: str,
     fmt: str,
     request: Request,
+    number_titles: bool = Query(False),
     user: dict = Depends(require_user),
 ):
     scan = get_user_scan(user["id"], scan_id)
@@ -1274,22 +1293,25 @@ def api_export_scan(
     base_url = _get_base_url(request)
     fmt_low = fmt.lower()
     if fmt_low == "shopify":
-        csv_text = export_shopify_csv(scan, base_url)
+        csv_text = export_shopify_csv(scan, base_url, number_titles=number_titles)
         filename = f"{scan.id}_shopify.csv"
     elif fmt_low == "woocommerce":
-        csv_text = export_woocommerce_csv(scan, base_url)
+        csv_text = export_woocommerce_csv(scan, base_url, number_titles=number_titles)
         filename = f"{scan.id}_woocommerce.csv"
+    elif fmt_low == "whatnot":
+        csv_text = export_whatnot_csv(scan, base_url, number_titles=number_titles)
+        filename = f"{scan.id}_whatnot.csv"
     elif fmt_low == "ebay":
-        csv_text = export_ebay_csv(scan, base_url)
+        csv_text = export_ebay_csv(scan, base_url, number_titles=number_titles)
         filename = f"{scan.id}_ebay_us.csv"
     elif fmt_low == "amazon":
-        csv_text = export_amazon_csv(scan, base_url)
+        csv_text = export_amazon_csv(scan, base_url, number_titles=number_titles)
         filename = f"{scan.id}_amazon.csv"
     elif fmt_low in ("shopee", "lazada", "shopee_lazada"):
-        csv_text = export_shopee_lazada_csv(scan, base_url)
+        csv_text = export_shopee_lazada_csv(scan, base_url, number_titles=number_titles)
         filename = f"{scan.id}_shopee_lazada.csv"
     elif fmt_low in ("excel", "csv"):
-        csv_text = export_excel_csv(scan, base_url)
+        csv_text = export_excel_csv(scan, base_url, number_titles=number_titles)
         filename = f"{scan.id}_catalog.csv"
     else:
         raise HTTPException(status_code=400, detail="Unsupported export format")
@@ -1351,6 +1373,7 @@ def api_update_master_catalog_pricing(
 def api_export_master_catalog(
     fmt: str,
     request: Request,
+    number_titles: bool = Query(False),
     user: dict = Depends(require_user),
 ):
     scans = list_user_scans(user["id"])
@@ -1388,22 +1411,25 @@ def api_export_master_catalog(
     base_url = _get_base_url(request)
     fmt_low = fmt.lower()
     if fmt_low == "shopify":
-        csv_text = export_shopify_csv(master, base_url)
+        csv_text = export_shopify_csv(master, base_url, number_titles=number_titles)
         filename = "shelfdrop_master_shopify.csv"
     elif fmt_low == "woocommerce":
-        csv_text = export_woocommerce_csv(master, base_url)
+        csv_text = export_woocommerce_csv(master, base_url, number_titles=number_titles)
         filename = "shelfdrop_master_woocommerce.csv"
+    elif fmt_low == "whatnot":
+        csv_text = export_whatnot_csv(master, base_url, number_titles=number_titles)
+        filename = "shelfdrop_master_whatnot.csv"
     elif fmt_low == "ebay":
-        csv_text = export_ebay_csv(master, base_url)
+        csv_text = export_ebay_csv(master, base_url, number_titles=number_titles)
         filename = "shelfdrop_master_ebay_us.csv"
     elif fmt_low == "amazon":
-        csv_text = export_amazon_csv(master, base_url)
+        csv_text = export_amazon_csv(master, base_url, number_titles=number_titles)
         filename = "shelfdrop_master_amazon.csv"
     elif fmt_low in ("shopee", "lazada", "shopee_lazada"):
-        csv_text = export_shopee_lazada_csv(master, base_url)
+        csv_text = export_shopee_lazada_csv(master, base_url, number_titles=number_titles)
         filename = "shelfdrop_master_shopee_lazada.csv"
     elif fmt_low in ("excel", "csv"):
-        csv_text = export_excel_csv(master, base_url)
+        csv_text = export_excel_csv(master, base_url, number_titles=number_titles)
         filename = "shelfdrop_master_catalog.csv"
     else:
         raise HTTPException(status_code=400, detail="Unsupported export format")
@@ -1725,6 +1751,304 @@ def api_public_product(product_id: str):
     return {"product": product, "scan": pub_scan}
 
 
+# --- Power-Seller Tools: SKU Builder, Presets, Saved Descriptions & Phone-to-Desktop Handoff ---
+
+class SkuGenerateBody(BaseModel):
+    scan_id: Optional[str] = None
+    master: bool = False
+    sku_format: str = "{source}-{cost}-{date}-{bin}-{number}"
+    default_source: str = ""
+    default_bin: str = ""
+    default_date: str = ""
+    overwrite_locked: bool = False
+
+
+class SkuResetBody(BaseModel):
+    start_from: int = 1
+    sku_format: Optional[str] = None
+
+
+class PresetSaveBody(BaseModel):
+    id: Optional[str] = None
+    name: str
+    category: str = ""
+    condition: str = "New"
+    shipping_profile: str = ""
+    markup_percent: float = 25.0
+    source_store: str = ""
+    custom_description_footer: str = ""
+
+
+class ApplyPresetBody(BaseModel):
+    category: str = ""
+    condition: str = ""
+    shipping_profile: str = ""
+    source_store: str = ""
+    markup_percent: Optional[float] = None
+    custom_description_footer: str = ""
+
+
+class DescriptionSaveBody(BaseModel):
+    id: Optional[str] = None
+    name: str
+    body: str
+
+
+class HandoffSaveBody(BaseModel):
+    scan_id: str
+    filename: str = ""
+    product_count: int = 0
+    device_label: str = "Phone"
+
+
+def _sku_clean_token(val: str, max_len: int = 14) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9.]+", "", (val or "").strip().lower())
+    return cleaned[:max_len]
+
+
+def _format_sku_date(iso_date: str) -> str:
+    raw = (iso_date or "").strip()
+    if not raw:
+        raw = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    parts = re.findall(r"\d+", raw)
+    if len(parts) >= 3:
+        y, m, d = parts[0], parts[1].zfill(2), parts[2].zfill(2)
+        return f"{m}{d}{y[-2:]}"
+    return datetime.now(timezone.utc).strftime("%m%d%y")
+
+
+@app.post("/api/sku/generate")
+def api_generate_skus(body: SkuGenerateBody, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    fmt = (body.sku_format or settings.sku_format or "{source}-{cost}-{date}-{bin}-{number}").strip()
+    settings.sku_format = fmt
+
+    def_src = (body.default_source or "").strip()
+    def_bin = (body.default_bin or "").strip()
+    def_date = (body.default_date or "").strip() or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    if def_src and def_src not in settings.saved_sources:
+        settings.saved_sources = [def_src] + list(settings.saved_sources)[:29]
+
+    target_scans: list[ScanRecord] = []
+    if body.master or not body.scan_id or body.scan_id == "master":
+        target_scans = list_user_scans(user["id"])
+    else:
+        sc = get_user_scan(user["id"], body.scan_id)
+        if not sc:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        target_scans = [sc]
+
+    seq = max(1, int(settings.sku_counter or 1))
+    updated_count = 0
+    uses_number = "{number}" in fmt
+
+    for sc in target_scans:
+        changed = False
+        for p in sc.products:
+            if def_src and not p.source_store:
+                p.source_store = def_src
+                changed = True
+            if def_bin and not p.bin_location:
+                p.bin_location = def_bin
+                changed = True
+            if not p.acquired_date:
+                p.acquired_date = def_date
+                changed = True
+            if p.sku_locked and not body.overwrite_locked:
+                continue
+
+            eff_cost = p.cost_price
+            if eff_cost is None and p.shelf_price is not None:
+                eff_cost = round(p.shelf_price * sc.exchange_rate, 2)
+            cost_str = f"{eff_cost:.2f}".rstrip("0").rstrip(".") if eff_cost is not None else ""
+
+            tokens = {
+                "source": _sku_clean_token(p.source_store or def_src, 12),
+                "cost": cost_str,
+                "date": _format_sku_date(p.acquired_date or def_date),
+                "bin": _sku_clean_token(p.bin_location or def_bin, 10),
+                "category": _sku_clean_token(p.category, 8),
+                "condition": _sku_clean_token(p.condition or "new", 6),
+                "number": str(seq).zfill(3),
+            }
+            raw_sku = fmt
+            for tk, tv in tokens.items():
+                raw_sku = raw_sku.replace("{" + tk + "}", tv)
+            clean_sku = re.sub(r"-{2,}", "-", raw_sku).strip("-")
+            if not clean_sku:
+                clean_sku = f"shf-{str(seq).zfill(3)}"
+            p.sku = clean_sku.upper()
+            p.sku_locked = False
+            if uses_number:
+                seq += 1
+            updated_count += 1
+            changed = True
+        if changed:
+            save_user_scan(user["id"], sc)
+
+    settings.sku_counter = seq
+    save_user_config(user["id"], settings=settings)
+
+    if body.master or not body.scan_id or body.scan_id == "master":
+        profile = get_or_create_store_profile(user)
+        result_scan = build_unified_master_catalog(user["id"], target_scans, store_name=profile["store_name"])
+    else:
+        result_scan = target_scans[0]
+
+    return {
+        "updated_count": updated_count,
+        "next_counter": settings.sku_counter,
+        "sku_format": settings.sku_format,
+        "saved_sources": settings.saved_sources,
+        "scan": result_scan,
+    }
+
+
+@app.post("/api/sku/reset-counter")
+def api_reset_sku_counter(body: SkuResetBody, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    settings.sku_counter = max(1, int(body.start_from or 1))
+    if body.sku_format is not None and body.sku_format.strip():
+        settings.sku_format = body.sku_format.strip()
+    save_user_config(user["id"], settings=settings)
+    return {"sku_counter": settings.sku_counter, "sku_format": settings.sku_format}
+
+
+@app.post("/api/presets")
+def api_save_preset(body: PresetSaveBody, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    pid = (body.id or "").strip() or f"pre_{uuid.uuid4().hex[:8]}"
+    preset = ListingPreset(
+        id=pid,
+        name=body.name.strip()[:60] or "Default Preset",
+        category=body.category.strip()[:60],
+        condition=body.condition.strip()[:40] or "New",
+        shipping_profile=body.shipping_profile.strip()[:60],
+        markup_percent=max(-90.0, min(500.0, float(body.markup_percent))),
+        source_store=body.source_store.strip()[:60],
+        custom_description_footer=body.custom_description_footer.strip()[:1200],
+    )
+    existing = [p for p in settings.listing_presets if p.id != pid]
+    settings.listing_presets = [preset] + existing[:24]
+    if preset.source_store and preset.source_store not in settings.saved_sources:
+        settings.saved_sources = [preset.source_store] + list(settings.saved_sources)[:29]
+    save_user_config(user["id"], settings=settings)
+    return {"preset": preset, "listing_presets": settings.listing_presets}
+
+
+@app.delete("/api/presets/{preset_id}")
+def api_delete_preset(preset_id: str, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    settings.listing_presets = [p for p in settings.listing_presets if p.id != preset_id]
+    save_user_config(user["id"], settings=settings)
+    return {"deleted": True, "listing_presets": settings.listing_presets}
+
+
+@app.post("/api/scans/{scan_id}/apply-preset")
+def api_apply_preset_to_scan(
+    scan_id: str,
+    body: ApplyPresetBody,
+    user: dict = Depends(require_user),
+):
+    is_master = scan_id == "master"
+    target_scans = list_user_scans(user["id"]) if is_master else []
+    if not is_master:
+        sc = get_user_scan(user["id"], scan_id)
+        if not sc:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        target_scans = [sc]
+
+    footer = (body.custom_description_footer or "").strip()
+    applied = 0
+    for sc in target_scans:
+        if body.markup_percent is not None:
+            sc.markup_percent = max(-90.0, min(500.0, float(body.markup_percent)))
+        for p in sc.products:
+            if body.category.strip():
+                p.category = body.category.strip()
+            if body.condition.strip():
+                p.condition = body.condition.strip()
+            if body.shipping_profile.strip():
+                p.shipping_profile = body.shipping_profile.strip()
+            if body.source_store.strip():
+                p.source_store = body.source_store.strip()
+            if body.markup_percent is not None and p.shelf_price is not None:
+                p.sell_price = compute_sell_price(
+                    p.shelf_price, sc.exchange_rate, sc.markup_percent, sc.rounding_mode
+                )
+            if footer:
+                base_desc = (p.description or "").strip()
+                if footer not in base_desc:
+                    p.description = f"{base_desc}\n\n{footer}".strip() if base_desc else footer
+            applied += 1
+        save_user_scan(user["id"], sc)
+
+    if body.source_store.strip():
+        settings = load_user_settings(user["id"])
+        if body.source_store.strip() not in settings.saved_sources:
+            settings.saved_sources = [body.source_store.strip()] + list(settings.saved_sources)[:29]
+            save_user_config(user["id"], settings=settings)
+
+    if is_master:
+        profile = get_or_create_store_profile(user)
+        out_scan = build_unified_master_catalog(user["id"], target_scans, store_name=profile["store_name"])
+    else:
+        out_scan = target_scans[0]
+    return {"applied_count": applied, "scan": out_scan}
+
+
+@app.post("/api/descriptions")
+def api_save_description_template(body: DescriptionSaveBody, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    did = (body.id or "").strip() or f"desc_{uuid.uuid4().hex[:8]}"
+    tpl = SavedDescriptionTemplate(
+        id=did,
+        name=body.name.strip()[:60] or "Shipping Policy",
+        body=body.body.strip()[:1500],
+    )
+    existing = [d for d in settings.saved_descriptions if d.id != did]
+    settings.saved_descriptions = [tpl] + existing[:24]
+    save_user_config(user["id"], settings=settings)
+    return {"template": tpl, "saved_descriptions": settings.saved_descriptions}
+
+
+@app.delete("/api/descriptions/{desc_id}")
+def api_delete_description_template(desc_id: str, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    settings.saved_descriptions = [d for d in settings.saved_descriptions if d.id != desc_id]
+    save_user_config(user["id"], settings=settings)
+    return {"deleted": True, "saved_descriptions": settings.saved_descriptions}
+
+
+@app.get("/api/handoff")
+def api_get_handoff(user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    return {"handoff": settings.handoff_state}
+
+
+@app.post("/api/handoff")
+def api_save_handoff(body: HandoffSaveBody, user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    settings.handoff_state = HandoffState(
+        scan_id=body.scan_id,
+        filename=body.filename,
+        product_count=body.product_count,
+        device_label=body.device_label or "Phone",
+        saved_at=datetime.now(timezone.utc).isoformat(),
+    )
+    save_user_config(user["id"], settings=settings)
+    return {"handoff": settings.handoff_state}
+
+
+@app.delete("/api/handoff")
+def api_clear_handoff(user: dict = Depends(require_user)):
+    settings = load_user_settings(user["id"])
+    settings.handoff_state = None
+    save_user_config(user["id"], settings=settings)
+    return {"handoff": None}
+
+
 # --- AI Agent Markdown Negotiation & Real HTTP 404 Endpoints ---
 
 _AGENT_MARKDOWN_PAGES = {
@@ -1783,6 +2107,32 @@ For marketplace onboarding (Shopify, TikTok Shop, Shopee, Lazada, eBay, Amazon, 
 1. **Strict Multi-Tenant Isolation:** Every account's uploaded photos, scans, catalogs, store profiles, orders, and marketplace API tokens are isolated per account with Postgres Row-Level Security (RLS).
 2. **Purpose-Limited Processing:** Uploaded photos are processed via Vision AI and visual product search solely to generate your product listings.
 3. **User Control & Deletion:** Delete any scan or photo inside the dashboard at any time, or email shelfdropai@gmail.com with subject `Privacy Request` for full account deletion.
+""",
+    "/guide": """# ShelfDrop AI — Complete Seller Guide
+
+Turn smartphone shelf or garment photos into enriched, ready-to-import store listings in 4 steps.
+
+## Step 1 — Shoot & Load Photos (HEIC + Auto-Compress + WakeLock)
+- Photograph any retail shelf, wholesale rack, or clothing item directly from your phone camera or photo library.
+- ShelfDrop AI converts iPhone `.HEIC` files to JPEG, fixes EXIF rotation, and compresses photos in your browser before uploading so large batches never fail.
+- Screen WakeLock keeps your phone awake during multi-photo batches, and IndexedDB auto-saves interrupted loads so you can resume without starting over.
+
+## Step 2 — Review Products, Official Web Packshots & Studio Cutouts
+- Vision AI separates every item on the shelf, reads shelf price tags via OCR, and pulls official multi-angle product photos and descriptions via Google Lens and web search.
+- Apparel photographed on a hanger or bed automatically gets a clean white-background studio packshot.
+
+## Step 3 — Apply Margin, Presets & Custom SKUs
+- Set a global ±% profit margin or price 5% below live online market averages.
+- Use **Listing Presets** to save default Category, Condition, Shipping Profile, and a reusable Shipping/Returns footer appended to all descriptions.
+- Use the **SKU Builder** (`{source}-{cost}-{date}-{bin}-{number}`) with an account-wide sequential counter that never repeats across phone and desktop.
+
+## Step 4 — Export CSV or Publish to Your Store
+- **Shopify:** Click `Shopify CSV` → Shopify Admin → Products → Import → Upload file (or connect Shopify API for 1-click publish).
+- **Whatnot (US Live Shows):** Tick `Number titles (#1, #2...)` → click `Whatnot CSV` → Whatnot Seller Hub → Inventory → Cloud Import icon.
+- **eBay US:** Click `eBay US CSV` → Seller Hub → Reports → Uploads → Upload template.
+- **Amazon US:** Click `Amazon CSV` → Seller Central → Catalog → Add Products via Upload.
+- **Shopee / Lazada TH:** Click `Shopee / Lazada CSV` → Seller Centre → Mass Upload.
+- **Phone → Desktop Handoff:** Tap `Continue on Desktop` on your phone, then open https://shelfdropai.xyz/ on your computer to pick up the exact scan.
 """,
 }
 
@@ -1872,7 +2222,7 @@ if FRONTEND_DIST.exists():
         candidate = FRONTEND_DIST / full_path
         if full_path and candidate.is_file():
             return FileResponse(candidate)
-        if norm in ("/about", "/contact", "/privacy") and (FRONTEND_DIST / f"{norm.lstrip('/')}.html").is_file():
+        if norm in ("/about", "/contact", "/privacy", "/guide") and (FRONTEND_DIST / f"{norm.lstrip('/')}.html").is_file():
             return FileResponse(FRONTEND_DIST / f"{norm.lstrip('/')}.html", headers={"Vary": "Accept"})
         if norm in ("/", "/login") or norm.startswith(("/s/", "/store/", "/p/")):
             entry = FRONTEND_DIST / "app.html"
@@ -1896,6 +2246,10 @@ else:
     @app.get("/privacy")
     def vercel_privacy_markdown(request: Request):
         return api_agent_page(path="/privacy")
+
+    @app.get("/guide")
+    def vercel_guide_markdown(request: Request):
+        return api_agent_page(path="/guide")
 
     @app.get("/{full_path:path}")
     def vercel_not_found_catchall(full_path: str, request: Request):

@@ -1,12 +1,16 @@
+import { prepareImageForUpload } from "./lib/imagePrep";
 import type {
   AppSettings,
+  HandoffState,
   IntegrationsView,
+  ListingPreset,
   OrderItem,
   PricingPlan,
   ProductItem,
   PublishResult,
   RoundingMode,
   SampleImage,
+  SavedDescriptionTemplate,
   ScanRecord,
   ScanSummary,
   StoreOrder,
@@ -14,6 +18,15 @@ import type {
   UserProfile,
   WalletStatus,
 } from "./types";
+
+export type ExportCsvFormat =
+  | "shopify"
+  | "woocommerce"
+  | "whatnot"
+  | "shopee"
+  | "ebay"
+  | "amazon"
+  | "excel";
 
 export class ApiError extends Error {
   status: number;
@@ -167,9 +180,11 @@ export const api = {
 
   downloadExport: async (
     scanId: string,
-    fmt: "shopify" | "woocommerce" | "shopee" | "ebay" | "amazon" | "excel"
+    fmt: ExportCsvFormat,
+    numberTitles = false
   ) => {
-    const res = await fetch(`/api/scans/${scanId}/export/${fmt}`, {
+    const qs = numberTitles ? "?number_titles=1" : "";
+    const res = await fetch(`/api/scans/${scanId}/export/${fmt}${qs}`, {
       credentials: "include",
     });
     if (!res.ok) {
@@ -207,9 +222,10 @@ export const api = {
   deleteScanSourceImage: (scanId: string) =>
     req<ScanRecord>(`/api/scans/${scanId}/source-image`, { method: "DELETE" }),
 
-  uploadShelf: (file: File, autoEnrich = true, lang = "en") => {
+  uploadShelf: async (file: File, autoEnrich = true, lang = "en", alreadyPrepared = false) => {
+    const readyFile = alreadyPrepared ? file : (await prepareImageForUpload(file)).file;
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", readyFile);
     fd.append("auto_enrich", String(autoEnrich));
     fd.append("lang", lang);
     return req<ScanRecord>("/api/scans/upload", {
@@ -280,9 +296,13 @@ export const api = {
       body: JSON.stringify({ query: query || null, lang }),
     }),
 
-  uploadProductPhotos: (productId: string, files: FileList | File[]) => {
+  uploadProductPhotos: async (productId: string, files: FileList | File[]) => {
     const fd = new FormData();
-    Array.from(files).slice(0, 6).forEach((f) => fd.append("files", f));
+    const list = Array.from(files).slice(0, 6);
+    for (const f of list) {
+      const prepared = await prepareImageForUpload(f);
+      fd.append("files", prepared.file);
+    }
     return req<ProductItem>(`/api/products/${productId}/photos`, {
       method: "POST",
       body: fd,
@@ -323,9 +343,11 @@ export const api = {
       { method: "POST" }
     ),
   downloadMasterExport: async (
-    fmt: "shopify" | "woocommerce" | "shopee" | "ebay" | "amazon" | "excel"
+    fmt: ExportCsvFormat,
+    numberTitles = false
   ) => {
-    const res = await fetch(`/api/catalog/export/${fmt}`, { credentials: "include" });
+    const qs = numberTitles ? "?number_titles=1" : "";
+    const res = await fetch(`/api/catalog/export/${fmt}${qs}`, { credentials: "include" });
     if (!res.ok) {
       let msg = res.statusText;
       let payload: Record<string, unknown> | null = null;
@@ -352,6 +374,103 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+
+  // --- Power-Seller Tools: SKU Builder, Presets, Descriptions & Phone->Desktop Handoff ---
+  generateSkus: (payload: {
+    scan_id?: string | null;
+    master?: boolean;
+    sku_format: string;
+    default_source?: string;
+    default_bin?: string;
+    default_date?: string;
+    overwrite_locked?: boolean;
+  }) =>
+    req<{
+      updated_count: number;
+      next_counter: number;
+      sku_format: string;
+      saved_sources: string[];
+      scan: ScanRecord;
+    }>("/api/sku/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  resetSkuCounter: (start_from = 1, sku_format?: string) =>
+    req<{ sku_counter: number; sku_format: string }>("/api/sku/reset-counter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ start_from, sku_format }),
+    }),
+
+  savePreset: (payload: {
+    id?: string;
+    name: string;
+    category: string;
+    condition: string;
+    shipping_profile: string;
+    markup_percent: number;
+    source_store: string;
+    custom_description_footer: string;
+  }) =>
+    req<{ preset: ListingPreset; listing_presets: ListingPreset[] }>("/api/presets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  deletePreset: (presetId: string) =>
+    req<{ deleted: boolean; listing_presets: ListingPreset[] }>(`/api/presets/${presetId}`, {
+      method: "DELETE",
+    }),
+
+  applyPresetToScan: (
+    scanId: string,
+    payload: {
+      category?: string;
+      condition?: string;
+      shipping_profile?: string;
+      source_store?: string;
+      markup_percent?: number | null;
+      custom_description_footer?: string;
+    }
+  ) =>
+    req<{ applied_count: number; scan: ScanRecord }>(`/api/scans/${scanId}/apply-preset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  saveDescriptionTemplate: (payload: { id?: string; name: string; body: string }) =>
+    req<{ template: SavedDescriptionTemplate; saved_descriptions: SavedDescriptionTemplate[] }>(
+      "/api/descriptions",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteDescriptionTemplate: (descId: string) =>
+    req<{ deleted: boolean; saved_descriptions: SavedDescriptionTemplate[] }>(
+      `/api/descriptions/${descId}`,
+      { method: "DELETE" }
+    ),
+
+  getHandoff: () => req<{ handoff: HandoffState | null }>("/api/handoff"),
+  saveHandoff: (payload: {
+    scan_id: string;
+    filename: string;
+    product_count: number;
+    device_label: string;
+  }) =>
+    req<{ handoff: HandoffState }>("/api/handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  clearHandoff: () => req<{ handoff: null }>("/api/handoff", { method: "DELETE" }),
 
   // --- 1-Click OAuth (Google, Shopify, Shopee, TikTok) ---
   getOAuthStatus: () =>

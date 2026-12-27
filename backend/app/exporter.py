@@ -12,6 +12,14 @@ def _slugify(text: str, fallback: str) -> str:
     return slug or fallback
 
 
+def _format_live_title(title: str, idx: int, number_titles: bool, max_len: int = 150) -> str:
+    base = (title or "Retail Item").strip()
+    if not number_titles:
+        return base[:max_len]
+    prefix = f"#{idx} "
+    return f"{prefix}{base[: max(1, max_len - len(prefix))]}"
+
+
 def _resolve_image_url(product: ProductItem, base_url: str) -> str:
     if product.selected_image_mode == "web" and product.web_image_url:
         return product.web_image_url
@@ -76,7 +84,7 @@ def _build_rich_html(p: ProductItem) -> str:
     return "".join(parts)
 
 
-def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
+def export_shopify_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
     """Produces a Shopify-compliant Product Import CSV with UTF-8 BOM."""
     buf = io.StringIO()
     buf.write("\ufeff")
@@ -112,9 +120,12 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
     writer = csv.writer(buf)
     writer.writerow(headers)
 
+    live_idx = 0
     for p in scan.products:
         if not p.published:
             continue
+        live_idx += 1
+        out_title = _format_live_title(p.title, live_idx, number_titles, max_len=255)
         handle = _slugify(f"{p.title}-{p.sku}", p.id)
         body_html = _build_rich_html(p)
         gallery = _resolve_gallery_urls(p, base_url, max_images=8)
@@ -132,7 +143,7 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
             if v_idx == 0:
                 writer.writerow([
                     handle,
-                    p.title,
+                    out_title,
                     body_html,
                     p.brand or scan.store_name,
                     p.category or "Retail",
@@ -178,7 +189,7 @@ def export_shopify_csv(scan: ScanRecord, base_url: str) -> str:
     return buf.getvalue()
 
 
-def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
+def export_woocommerce_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
     """Produces a WooCommerce native CSV Product Importer file with UTF-8 BOM + Size/Color attributes."""
     buf = io.StringIO()
     buf.write("\ufeff")
@@ -210,9 +221,12 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
     writer = csv.writer(buf)
     writer.writerow(headers)
 
+    live_idx = 0
     for p in scan.products:
         if not p.published:
             continue
+        live_idx += 1
+        out_title = _format_live_title(p.title, live_idx, number_titles, max_len=255)
         all_imgs = _resolve_gallery_urls(p, base_url, max_images=8)
         sizes = [s.strip() for s in (p.sizes or []) if s.strip()]
         colors = [c.strip() for c in (p.colors or []) if c.strip()]
@@ -220,7 +234,7 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
         writer.writerow([
             "variable" if has_vars else "simple",
             p.sku,
-            p.title,
+            out_title,
             1,
             0,
             "visible",
@@ -245,7 +259,7 @@ def export_woocommerce_csv(scan: ScanRecord, base_url: str) -> str:
     return buf.getvalue()
 
 
-def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
+def export_shopee_lazada_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
     """Produces a Shopee Thailand / Lazada Seller Center Mass-Upload CSV (UTF-8 BOM) with variations & multi-photo gallery."""
     buf = io.StringIO()
     buf.write("\ufeff")
@@ -272,9 +286,12 @@ def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
     writer = csv.writer(buf)
     writer.writerow(headers)
 
+    live_idx = 0
     for p in scan.products:
         if not p.published:
             continue
+        live_idx += 1
+        out_title = _format_live_title(p.title, live_idx, number_titles, max_len=120)
         imgs = _resolve_gallery_urls(p, base_url, max_images=5)
         while len(imgs) < 5:
             imgs.append("")
@@ -286,7 +303,7 @@ def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
             opt_val = f"{v1} / {v2}".strip(" /") if (sizes or colors) else ""
             writer.writerow([
                 p.category,
-                p.title,
+                out_title,
                 p.description or p.title,
                 f"{p.sku}{suf}",
                 p.brand or "No Brand",
@@ -307,8 +324,8 @@ def export_shopee_lazada_csv(scan: ScanRecord, base_url: str) -> str:
     return buf.getvalue()
 
 
-def export_excel_csv(scan: ScanRecord, base_url: str) -> str:
-    """Produces a clean UTF-8 BOM Excel catalog table."""
+def export_excel_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
+    """Produces a clean UTF-8 BOM Excel catalog table with Cost, Source, Bin & Net Profit."""
     buf = io.StringIO()
     buf.write("\ufeff")
     headers = [
@@ -317,10 +334,14 @@ def export_excel_csv(scan: ScanRecord, base_url: str) -> str:
         "Brand",
         "Variant / Size",
         "Category",
-        "Shelf Row",
-        "Shelf Facings",
+        "Condition",
+        "Source Store",
+        "Bin #",
+        f"Cost ({scan.sell_currency})",
         f"Shelf Price ({scan.shelf_currency})",
         f"Sell Price ({scan.sell_currency})",
+        f"Est. Net Profit ({scan.sell_currency})",
+        "Shipping Profile",
         "Description",
         "Selected Image URL",
         "Web Source URL",
@@ -329,19 +350,30 @@ def export_excel_csv(scan: ScanRecord, base_url: str) -> str:
     writer = csv.writer(buf)
     writer.writerow(headers)
 
+    live_idx = 0
     for p in scan.products:
         if not p.published:
             continue
+        live_idx += 1
+        out_title = _format_live_title(p.title, live_idx, number_titles, max_len=200)
+        eff_cost = p.cost_price
+        if eff_cost is None and p.shelf_price is not None:
+            eff_cost = round(p.shelf_price * scan.exchange_rate, 2)
+        net_profit = f"{(p.sell_price - eff_cost):.2f}" if eff_cost is not None else ""
         writer.writerow([
             p.sku,
-            p.title,
+            out_title,
             p.brand,
-            p.variant,
+            ", ".join(p.sizes) if p.sizes else p.variant,
             p.category,
-            p.shelf_row,
-            p.facing_count,
+            p.condition or "New",
+            p.source_store,
+            p.bin_location,
+            f"{eff_cost:.2f}" if eff_cost is not None else "",
             p.shelf_price if p.shelf_price is not None else "",
             f"{p.sell_price:.2f}",
+            net_profit,
+            p.shipping_profile,
             p.description,
             _resolve_image_url(p, base_url),
             p.web_matches[0].url if p.web_matches else "",
@@ -350,7 +382,78 @@ def export_excel_csv(scan: ScanRecord, base_url: str) -> str:
     return buf.getvalue()
 
 
-def export_ebay_csv(scan: ScanRecord, base_url: str) -> str:
+def export_whatnot_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
+    """
+    Produces a Whatnot Seller Hub Bulk Upload CSV (supports #1/#2 live-show title numbering,
+    SKU, Cost Per Item, Shipping Profile, Condition, and up to 8 permanent HTTPS Image URLs).
+    """
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    headers = [
+        "Category",
+        "Sub Category",
+        "Title",
+        "Description",
+        "Quantity",
+        "Type",
+        "Price",
+        "Shipping Profile",
+        "Offerable",
+        "Hazmat",
+        "Condition",
+        "Cost Per Item",
+        "SKU",
+        "Image URL 1",
+        "Image URL 2",
+        "Image URL 3",
+        "Image URL 4",
+        "Image URL 5",
+        "Image URL 6",
+        "Image URL 7",
+        "Image URL 8",
+    ]
+    writer = csv.writer(buf)
+    writer.writerow(headers)
+
+    live_idx = 0
+    for p in scan.products:
+        if not p.published:
+            continue
+        live_idx += 1
+        out_title = _format_live_title(p.title, live_idx, number_titles, max_len=150)
+        imgs = _resolve_gallery_urls(p, base_url, max_images=8)
+        while len(imgs) < 8:
+            imgs.append("")
+        eff_cost = p.cost_price
+        if eff_cost is None and p.shelf_price is not None:
+            eff_cost = round(p.shelf_price * scan.exchange_rate, 2)
+        desc_parts = [p.description or p.short_summary or p.title]
+        if p.highlights:
+            desc_parts.append(" | ".join(p.highlights[:4]))
+        if p.sizes:
+            desc_parts.append(f"Sizes: {', '.join(p.sizes)}")
+        if p.colors:
+            desc_parts.append(f"Colors: {', '.join(p.colors)}")
+        writer.writerow([
+            p.category or "General Merchandise",
+            p.brand or "",
+            out_title,
+            "\n".join(part for part in desc_parts if part)[:2000],
+            max(1, p.facing_count),
+            "Buy It Now",
+            f"{max(1.0, p.sell_price):.2f}",
+            p.shipping_profile or "0-1 lb",
+            "TRUE",
+            "Not Hazmat",
+            p.condition or "New",
+            f"{eff_cost:.2f}" if eff_cost is not None else "",
+            p.sku,
+            *imgs,
+        ])
+    return buf.getvalue()
+
+
+def export_ebay_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
     """
     Produces an eBay Seller Hub Reports / File Exchange Upload CSV (US FixedPrice GTC).
     """
@@ -377,10 +480,12 @@ def export_ebay_csv(scan: ScanRecord, base_url: str) -> str:
     writer = csv.writer(buf)
     writer.writerow(headers)
 
+    live_idx = 0
     for p in scan.products:
         if not p.published:
             continue
-        ebay_title = (p.title or "Retail Item")[:80]
+        live_idx += 1
+        ebay_title = _format_live_title(p.title or "Retail Item", live_idx, number_titles, max_len=80)
         subtitle = (p.short_summary or p.variant or "")[:55]
         desc_parts = [f"<p>{p.description or p.title}</p>"]
         if p.highlights:
@@ -411,7 +516,7 @@ def export_ebay_csv(scan: ScanRecord, base_url: str) -> str:
     return buf.getvalue()
 
 
-def export_amazon_csv(scan: ScanRecord, base_url: str) -> str:
+def export_amazon_csv(scan: ScanRecord, base_url: str, number_titles: bool = False) -> str:
     """
     Produces an Amazon Seller Central Inventory Flat File CSV (US / Global).
     Includes EAN/UPC barcode when extracted, 3 key bullet points, and official packshot URL.
@@ -444,9 +549,12 @@ def export_amazon_csv(scan: ScanRecord, base_url: str) -> str:
     writer = csv.writer(buf)
     writer.writerow(headers)
 
+    live_idx = 0
     for p in scan.products:
         if not p.published:
             continue
+        live_idx += 1
+        out_title = _format_live_title(p.title or "", live_idx, number_titles, max_len=200)
         code = (p.barcode or "").strip()
         id_type = "EAN" if len(code) == 13 else ("UPC" if len(code) == 12 else "")
         hl = p.highlights or []
@@ -460,7 +568,7 @@ def export_amazon_csv(scan: ScanRecord, base_url: str) -> str:
             p.sku,
             code,
             id_type,
-            (p.title or "")[:200],
+            out_title,
             p.brand or "Generic",
             p.brand or "Generic",
             f"{max(0.99, p.sell_price):.2f}",

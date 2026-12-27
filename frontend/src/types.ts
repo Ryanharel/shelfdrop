@@ -95,6 +95,13 @@ export interface ProductItem {
   specs?: string;
   sizes?: string[];
   colors?: string[];
+  cost_price?: number | null;
+  source_store?: string;
+  bin_location?: string;
+  acquired_date?: string;
+  condition?: string;
+  shipping_profile?: string;
+  sku_locked?: boolean;
   shelf_price: number | null;
   shelf_currency: string;
   sell_price: number;
@@ -171,6 +178,31 @@ export interface SampleImage {
   image_url: string;
 }
 
+export interface ListingPreset {
+  id: string;
+  name: string;
+  category: string;
+  condition: string;
+  shipping_profile: string;
+  markup_percent: number;
+  source_store: string;
+  custom_description_footer: string;
+}
+
+export interface SavedDescriptionTemplate {
+  id: string;
+  name: string;
+  body: string;
+}
+
+export interface HandoffState {
+  scan_id: string;
+  filename: string;
+  product_count: number;
+  device_label: string;
+  saved_at: string;
+}
+
 export interface AppSettings {
   gemini_api_key: string;
   has_gemini_key: boolean;
@@ -187,6 +219,12 @@ export interface AppSettings {
   auto_select_web_image: boolean;
   store_name: string;
   exchange_presets?: Record<string, number>;
+  sku_format?: string;
+  sku_counter?: number;
+  saved_sources?: string[];
+  listing_presets?: ListingPreset[];
+  saved_descriptions?: SavedDescriptionTemplate[];
+  handoff_state?: HandoffState | null;
 }
 
 export interface IntegrationsView {

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Seller Guide — ShelfDrop AI</title>
+    <meta
+      name="description"
+      content="Step-by-step illustrated guide to turning smartphone shelf and clothing photos into Shopify, Whatnot, Shopee, Lazada, eBay, Amazon, and TikTok Shop listings."
+    />
+    <link rel="canonical" href="https://shelfdropai.xyz/guide" />
+    <meta property="og:title" content="ShelfDrop AI Seller Guide" />
+    <meta property="og:description" content="Snap retail shelves on your phone, build custom SKUs, apply presets, and import into Shopify, Whatnot, Shopee, eBay & Amazon." />
+    <meta property="og:url" content="https://shelfdropai.xyz/guide" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://shelfdropai.xyz/showcase/step1-shelf-detect.jpg" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root { --paper:#FAF9F6; --ink:#111315; --muted:#4B525A; --line:#E6E3DC; --vermilion:#C93D1D; --soft:#F3F2EE; --green:#15803D; }
+      * { box-sizing: border-box; }
+      body { font-family: 'Plus Jakarta Sans', 'Heebo', 'Noto Sans Thai', system-ui, sans-serif; background: var(--paper); color: var(--ink); margin: 0; line-height: 1.65; }
+      header, main, footer { max-width: 960px; margin: 0 auto; padding: 24px 20px; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+      .brand { color: var(--ink); font-size: 18px; font-weight: 700; text-decoration: none; }
+      nav { display: flex; align-items: center; gap: 18px; font-size: 14px; flex-wrap: wrap; }
+      nav a { color: var(--muted); text-decoration: none; font-weight: 500; }
+      nav a:hover, nav a.active { color: var(--ink); font-weight: 600; }
+      .lang-bar { display: flex; gap: 6px; }
+      .lang-btn { border: 1px solid var(--line); background: #fff; color: var(--muted); padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+      .lang-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+      h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.15; margin: 16px 0 12px; letter-spacing: -0.02em; }
+      h2 { font-size: 1.4rem; margin: 44px 0 10px; letter-spacing: -0.01em; }
+      h3 { font-size: 1.05rem; margin: 22px 0 6px; }
+      p, li { color: var(--muted); font-size: 15px; }
+      strong { color: var(--ink); }
+      code { font-family: 'JetBrains Mono', monospace; background: var(--soft); padding: 2px 6px; border-radius: 6px; font-size: 13px; color: var(--ink); }
+      .shot { width: 100%; border-radius: 14px; border: 1px solid var(--line); margin: 16px 0 8px; display: block; background: #fff; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 16px; }
+      .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+      .card h3 { margin-top: 0; }
+      .cta { display: inline-block; margin-top: 16px; padding: 12px 22px; background: var(--vermilion); color: #fff; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; }
+      .cta:hover { background: #AD3216; }
+      .tip { background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 18px 0; font-size: 14px; color: var(--ink); }
+      footer { border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); margin-top: 48px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+      footer a { color: var(--ink); text-decoration: none; }
+      [data-lang-section] { display: none; }
+      [data-lang-section].visible { display: block; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="brand">ShelfDrop AI</a>
+      <nav>
+        <a href="/">Studio App</a>
+        <a href="/guide" class="active">Seller Guide</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+      <div class="lang-bar" role="group" aria-label="Language switcher">
+        <button type="button" class="lang-btn active" data-set-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-set-lang="th">ไทย</button>
+        <button type="button" class="lang-btn" data-set-lang="he">עב</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ENGLISH GUIDE -->
+      <article data-lang-section="en" class="visible" dir="ltr">
+        <h1>ShelfDrop AI Seller Guide</h1>
+        <p>
+          Go from a smartphone shelf or clothing photo to an enriched, priced, SKU-tagged catalog ready for Shopify, Whatnot, Shopee, Lazada, eBay, Amazon, and TikTok Shop.
+        </p>
+        <a class="cta" href="/">Open Studio App</a>
+
+        <h2>Step 1. Shoot or Upload Photos (iPhone HEIC, Auto-Resize &amp; WakeLock)</h2>
+        <p>
+          Snap a full store shelf, wholesale rack, or single clothing item straight from your phone camera or gallery. ShelfDrop AI converts iPhone <code>.HEIC</code> files to JPEG, fixes EXIF rotation, and compresses photos in your browser before uploading so large batches never hit upload errors.
+        </p>
+        <div class="tip">
+          <strong>Large batch protection:</strong> During multi-photo uploads, ShelfDrop requests a screen WakeLock so your phone stays awake and saves queued photos in local IndexedDB. If your browser closes mid-batch, reopen ShelfDrop and tap <strong>Resume interrupted batch</strong>.
+        </div>
+        <img class="shot" src="/showcase/step1-shelf-detect.jpg" alt="ShelfDrop AI detecting individual products and OCR price tags on a retail shelf" loading="lazy" />
+
+        <h2>Step 2. Review Cropped Products, Official Web Packshots &amp; Margin</h2>
+        <p>
+          Vision AI detects each product on the shelf, reads shelf price tags, crops each item, and matches official web packshots and descriptions via Google Lens and product search. Clothing photographed on a hanger automatically gets a white-background studio cutout.
+        </p>
+        <img class="shot" src="/showcase/step2-catalog-cards.jpg" alt="Enriched ShelfDrop AI product cards with SKU, cost, sell price and profit" loading="lazy" />
+
+        <h2>Step 3. Build Custom SKUs, Apply Presets &amp; Track Cost/Bin</h2>
+        <p>
+          Open the <strong>SKU Builder &amp; Presets</strong> bar above your catalog to track where you bought each item (Source), what you paid (Cost), and where it is stored (Bin #).
+        </p>
+        <ul>
+          <li><strong>Custom SKU format:</strong> Tap chips like <code>{source}</code> <code>{cost}</code> <code>{date}</code> <code>{bin}</code> <code>{number}</code> to stamp every item (for example <code>TARGET-5.07-122726-A3-001</code>). The sequential counter syncs across your phone and computer and never repeats.</li>
+          <li><strong>Saved Listing Presets:</strong> Save your default Category, Condition, Shipping Profile, Markup %, and Shipping/Returns footer once, then apply to every product in one click.</li>
+          <li><strong>Phone to Desktop Handoff:</strong> Shoot on your phone at the store, tap <strong>Continue on Desktop</strong>, then open <code>shelfdropai.xyz</code> on your laptop to finish editing and export.</li>
+        </ul>
+        <img class="shot" src="/showcase/step3-sku-presets.jpg" alt="ShelfDrop AI SKU Builder, saved presets and live-show title numbering" loading="lazy" />
+
+        <h2>Step 4. Export CSV or Publish to Your Store</h2>
+        <p>
+          Running a Whatnot or TikTok Live show? Tick <strong>Number titles (#1, #2, #3...)</strong> before downloading so buyers can call items by number in live chat. Every CSV uses UTF-8 BOM encoding so English, Thai, and Hebrew open cleanly in Excel.
+        </p>
+        <img class="shot" src="/showcase/step4-excel-csv.jpg" alt="Exported ShelfDrop AI CSV opened in Excel showing SKU, numbered titles, cost, price, profit and image URLs" loading="lazy" />
+
+        <div class="grid">
+          <div class="card">
+            <h3>Shopify (US &amp; Global)</h3>
+            <p>Click <strong>Shopify CSV</strong>, then open <strong>Shopify Admin → Products → Import</strong> and upload the file. Or connect your Shopify API token for 1-click direct upload.</p>
+          </div>
+          <div class="card">
+            <h3>Whatnot (US Live Shows)</h3>
+            <p>Tick <strong>Number titles (#1, #2...)</strong>, click <strong>Whatnot CSV</strong>, then open <strong>Whatnot Seller Hub → Inventory → Cloud Upload icon</strong> (top right).</p>
+          </div>
+          <div class="card">
+            <h3>Shopee &amp; Lazada (Thailand)</h3>
+            <p>Click <strong>Shopee / Lazada CSV</strong>, then open <strong>Seller Centre → Mass Upload</strong> and upload the file with THB pricing and 5 image URLs per item.</p>
+          </div>
+          <div class="card">
+            <h3>eBay US &amp; Amazon</h3>
+            <p><strong>eBay:</strong> Seller Hub → Reports → Uploads → Upload template. <strong>Amazon:</strong> Seller Central → Catalog → Add Products via Upload.</p>
+          </div>
+          <div class="card">
+            <h3>TikTok Shop &amp; WooCommerce</h3>
+            <p>Upload via WooCommerce REST API / CSV (<strong>WordPress → Products → Import</strong>) or connect TikTok Shop Open API / Webhook inside <strong>Connect Stores</strong>.</p>
+          </div>
+          <div class="card">
+            <h3>No Store Yet? Instant Catalog Link</h3>
+            <p>Open <strong>My Store &amp; Orders</strong> to claim <code>shelfdropai.xyz/s/your-shop</code> and accept inquiries via WhatsApp, LINE, PromptPay, or Stripe Payment Link.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- HEBREW GUIDE -->
+      <article data-lang-section="he" dir="rtl">
+        <h1>מדריך המוכר המלא של ShelfDrop AI</h1>
+        <p>
+          איך הופכים צילום מדף או בגד מהטלפון לקטלוג מקצועי עם מק"טים, מחירי רווח, תמונות רשמיות וקובץ CSV מוכן להעלאה ל-Shopify, Whatnot, Shopee, Lazada, eBay, Amazon ו-TikTok Shop.
+        </p>
+        <a class="cta" href="/">פתח את האפליקציה עכשיו</a>
+
+        <h2>שלב 1. צילום והעלאה מהטלפון (המרת HEIC, דחיסה אוטומטית ושמירת טיוטה)</h2>
+        <p>
+          צלם מדף שלם בחנות, סטנד בגדים או פריט בודד ישירות מהטלפון. המערכת ממירה אוטומטית תמונות אייפון <code>.HEIC</code> ל-JPEG, מתקנת סיבוב תמונה ומכווצת בדפדפן לפני השליחה — כך ששום צילום לא נכשל וההעלאה מהירה פי 5.
+        </p>
+        <div class="tip">
+          <strong>הגנה על אצוות גדולות:</strong> בזמן העלאת 10–20 תמונות המערכת מונעת מהמסך להינעל (WakeLock) ושומרת את התמונות זמנית בדפדפן (IndexedDB). אם הדפדפן נסגר באמצע — לחץ <strong>המשך אצווה שנקטעה</strong> בכניסה הבאה.
+        </div>
+        <img class="shot" src="/showcase/step1-shelf-detect.jpg" alt="זיהוי מוצרים ומחירי מדף ב-ShelfDrop AI" loading="lazy" />
+
+        <h2>שלב 2. מוצרים חתוכים, תמונות רשמיות מהרשת ואחוז רווח</h2>
+        <p>
+          ה-AI מפריד כל מוצר, קורא את המחיר מהתווית, מוצא תמונות קטלוג רשמיות מ-Google Lens ויוצר לבגדים תמונת סטודיו נקייה על רקע לבן. בלחיצה אחת קובעים אחוז רווח (+20% / +35% / +50%) או תמחור 5% מתחת למחיר השוק.
+        </p>
+        <img class="shot" src="/showcase/step2-catalog-cards.jpg" alt="כרטיסי מוצר מעושרים עם עלות, מחיר מכירה ורווח נקי" loading="lazy" />
+
+        <h2>שלב 3. בונה SKU, תבניות שמורות (Presets) ומעבר מהטלפון למחשב</h2>
+        <ul>
+          <li><strong>בונה מק"ט אוטומטי:</strong> בונים תבנית בלחיצה על תגיות כמו <code>{source}-{cost}-{date}-{bin}-{number}</code> (לדוגמה <code>TARGET-5.07-122726-A3-001</code>) עם מונה רץ שמסתנכרן בין הטלפון למחשב ולא חוזר על עצמו.</li>
+          <li><strong>תבניות שמורות ותיאור קבוע:</strong> מגדירים פעם אחת קטגוריה, מצב מוצר, משלוח וטקסט קבוע (מדיניות משלוח/החזרות) ומחילים על כל המוצרים בלחיצה בלי למחוק את התיאור של ה-AI.</li>
+          <li><strong>המשך מהמחשב:</strong> מצלמים בטלפון בחנות, לוחצים <strong>המשך מהמחשב</strong>, ובבית פותחים את <code>shelfdropai.xyz</code> כדי לערוך ולייצא בנוחות.</li>
+        </ul>
+        <img class="shot" src="/showcase/step3-sku-presets.jpg" alt="בונה SKU, תבניות שמורות ומספור כותרות לשידור חי" loading="lazy" />
+
+        <h2>שלב 4. ייצוא CSV או העלאה ישירה לחנות</h2>
+        <p>
+          מוכר בלייב ב-Whatnot או TikTok Live? סמן <strong>מספור כותרות (#1, #2, #3)</strong> לפני ההורדה כדי שהקונים יוכלו לבקש פריט לפי מספר בצ'אט. כל קובץ נפתח נקי ב-Excel בעברית, תאילנדית ואנגלית.
+        </p>
+        <img class="shot" src="/showcase/step4-excel-csv.jpg" alt="קובץ CSV מוכן ב-Excel עם SKU, מחירים, רווח וקישורי תמונות" loading="lazy" />
+
+        <div class="grid">
+          <div class="card">
+            <h3>Shopify</h3>
+            <p>הורד <strong>Shopify CSV</strong> ← היכנס ל-<strong>Shopify Admin ← Products ← Import</strong> והעלה את הקובץ (או חבר API להעלאה ישירה).</p>
+          </div>
+          <div class="card">
+            <h3>Whatnot (שידורי לייב בארה"ב)</h3>
+            <p>סמן <strong>מספור כותרות (#1, #2)</strong> ← הורד <strong>Whatnot CSV</strong> ← ב-<strong>Whatnot Seller Hub ← Inventory ← אייקון הענן</strong> למעלה מימין.</p>
+          </div>
+          <div class="card">
+            <h3>Shopee &amp; Lazada (תאילנד)</h3>
+            <p>הורד <strong>Shopee / Lazada CSV</strong> ← היכנס ל-<strong>Seller Centre ← Mass Upload</strong> והעלה את כל המוצרים עם מחירי באט ותמונות.</p>
+          </div>
+          <div class="card">
+            <h3>eBay US &amp; Amazon</h3>
+            <p><strong>eBay:</strong> Seller Hub ← Reports ← Uploads. <strong>Amazon:</strong> Seller Central ← Catalog ← Add Products via Upload.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- THAI GUIDE -->
+      <article data-lang-section="th" dir="ltr">
+        <h1>คู่มือผู้ขาย ShelfDrop AI</h1>
+        <p>
+          เปลี่ยนภาพชั้นวางสินค้าหรือเสื้อผ้าจากมือถือให้เป็นแคตตาล็อกพร้อมขาย พร้อมรหัส SKU คำนวณกำไร และไฟล์ CSV สำหรับ Shopee, Lazada, TikTok Shop, Shopify, Whatnot, eBay และ Amazon
+        </p>
+        <a class="cta" href="/">เปิดใช้งานสตูดิโอ</a>
+
+        <h2>ขั้นตอนที่ 1. ถ่ายหรืออัปโหลดรูปจากมือถือ (แปลง HEIC + ย่อภาพอัตโนมัติ)</h2>
+        <p>
+          ถ่ายภาพชั้นวางสินค้าหรือเสื้อผ้าจากมือถือได้ทันที ระบบจะแปลงไฟล์ <code>.HEIC</code> จาก iPhone เป็น JPEG แก้แนวภาพและย่อขนาดในเบราว์เซอร์ก่อนอัปโหลด ทำให้ส่งหลายรูปพร้อมกันได้ไวและไม่ค้าง พร้อมระบบ WakeLock ป้องกันหน้าจอดับและบันทึกแบบร่างอัตโนมัติในเครื่อง
+        </p>
+        <img class="shot" src="/showcase/step1-shelf-detect.jpg" alt="ระบบตรวจจับสินค้าและอ่านป้ายราคาบนชั้นวาง" loading="lazy" />
+
+        <h2>ขั้นตอนที่ 2. ตรวจสอบสินค้า ภาพทางการจากเว็บ และตั้งกำไร</h2>
+        <p>
+          AI แยกสินค้าแต่ละชิ้น อ่านราคาจากป้าย ดึงภาพทางการจาก Google Lens และสร้างภาพพื้นหลังขาวให้เสื้อผ้าอัตโนมัติ ปรับกำไรทั้งชั้น (+20% / +35% / +50%) ได้ในคลิกเดียว
+        </p>
+        <img class="shot" src="/showcase/step2-catalog-cards.jpg" alt="การ์ดสินค้าพร้อมรหัส SKU ต้นทุน ราคาขาย และกำไรสุทธิ" loading="lazy" />
+
+        <h2>ขั้นตอนที่ 3. สร้างรหัส SKU, บันทึกพรีเซ็ต และทำต่อบนคอมพิวเตอร์</h2>
+        <ul>
+          <li><strong>ตัวสร้าง SKU:</strong> เลือกรูปแบบ <code>{source}-{cost}-{date}-{bin}-{number}</code> พร้อมเลขรันอัตโนมัติที่ไม่ซ้ำกันข้ามอุปกรณ์</li>
+          <li><strong>พรีเซ็ตและข้อความท้ายรายละเอียด:</strong> ตั้งค่าหมวดหมู่ สภาพสินค้า ค่าส่ง และเงื่อนไขร้านครั้งเดียว แล้วใช้กับสินค้าทั้งหมดได้ทันที</li>
+          <li><strong>ถ่ายบนมือถือ ทำต่อบนคอม:</strong> กด <strong>ทำต่อบนคอมพิวเตอร์</strong> แล้วเปิด <code>shelfdropai.xyz</code> บนโน้ตบุ๊กเพื่อตรวจและส่งออกไฟล์</li>
+        </ul>
+        <img class="shot" src="/showcase/step3-sku-presets.jpg" alt="ตัวสร้าง SKU พรีเซ็ต และเลขกำกับไลฟ์สด" loading="lazy" />
+
+        <h2>ขั้นตอนที่ 4. ส่งออก CSV หรืออัปโหลดขึ้นร้านค้า</h2>
+        <p>
+          ไลฟ์ขายของบน TikTok Live หรือ Whatnot? ติ๊ก <strong>ใส่เลขหน้าชื่อ (#1, #2, #3)</strong> ก่อนดาวน์โหลด ไฟล์ CSV เข้ารหัส UTF-8 BOM เปิดภาษาไทยใน Excel ได้สมบูรณ์ไม่เพี้ยน
+        </p>
+        <img class="shot" src="/showcase/step4-excel-csv.jpg" alt="ไฟล์ CSV พร้อมนำเข้า Shopee Lazada Shopify และ Whatnot" loading="lazy" />
+
+        <div class="grid">
+          <div class="card">
+            <h3>Shopee &amp; Lazada ประเทศไทย</h3>
+            <p>กด <strong>Shopee / Lazada CSV</strong> แล้วไปที่ <strong>Seller Centre → อัปโหลดสินค้าแบบชุด (Mass Upload)</strong></p>
+          </div>
+          <div class="card">
+            <h3>Shopify &amp; WooCommerce</h3>
+            <p>ดาวน์โหลด <strong>Shopify CSV</strong> → <strong>Products → Import</strong> หรือเชื่อมต่อ API เพื่ออัปโหลดอัตโนมัติ</p>
+          </div>
+          <div class="card">
+            <h3>Whatnot / eBay / Amazon (US)</h3>
+            <p>ส่งออกไฟล์ <strong>Whatnot CSV</strong> (รองรับ #1, #2 ไลฟ์สด), <strong>eBay US CSV</strong> หรือ <strong>Amazon CSV</strong> ได้ทันที</p>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <footer>
+      <span>© 2026 ShelfDrop AI</span>
+      <span>
+        <a href="/">Studio</a> · <a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href="/llms.txt">llms.txt</a>
+      </span>
+    </footer>
+
+    <script>
+      (function () {
+        const btns = document.querySelectorAll("[data-set-lang]");
+        const sections = document.querySelectorAll("[data-lang-section]");
+        function apply(lang) {
+          sections.forEach((el) => el.classList.toggle("visible", el.getAttribute("data-lang-section") === lang));
+          btns.forEach((b) => b.classList.toggle("active", b.getAttribute("data-set-lang") === lang));
+          document.documentElement.lang = lang;
+          document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+        }
+        btns.forEach((b) => b.addEventListener("click", () => apply(b.getAttribute("data-set-lang"))));
+        const saved = localStorage.getItem("shelfdrop_lang");
+        if (saved === "he" || saved === "th" || saved === "en") apply(saved);
+      })();
+    </script>
+  </body>
+</html>

@@ -152,6 +152,14 @@ export const ProductModal: React.FC<Props> = ({
 }) => {
   const { lang, t } = useI18n();
   const c = MODAL_COPY[lang];
+  const [sku, setSku] = useState(product.sku);
+  const [costPrice, setCostPrice] = useState(
+    product.cost_price !== null && product.cost_price !== undefined ? String(product.cost_price) : ""
+  );
+  const [sourceStore, setSourceStore] = useState(product.source_store || "");
+  const [binLocation, setBinLocation] = useState(product.bin_location || "");
+  const [condition, setCondition] = useState(product.condition || "New");
+  const [shippingProfile, setShippingProfile] = useState(product.shipping_profile || "");
   const [title, setTitle] = useState(product.title);
   const [brand, setBrand] = useState(product.brand);
   const [variant, setVariant] = useState(product.variant);
@@ -208,6 +216,12 @@ export const ProductModal: React.FC<Props> = ({
     setSaving(true);
     try {
       const updated = await api.updateProduct(product.id, {
+        sku: sku.trim() || product.sku,
+        cost_price: costPrice ? parseFloat(costPrice) : null,
+        source_store: sourceStore.trim(),
+        bin_location: binLocation.trim(),
+        condition: condition.trim() || "New",
+        shipping_profile: shippingProfile.trim(),
         title,
         brand,
         variant,
@@ -619,6 +633,84 @@ export const ProductModal: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10">
+              <div>
+                <label className="block text-xs font-medium text-[#4B525A] mb-1">SKU</label>
+                <input
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white font-mono-num text-xs text-[#111315]"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#4B525A] mb-1">
+                  {lang === "he" ? "עלות רכישה" : lang === "th" ? "ต้นทุน" : "Cost"} ({currentProduct.sell_currency})
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={costPrice}
+                  onChange={(e) => setCostPrice(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white font-mono-num text-xs"
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#4B525A] mb-1">
+                  {lang === "he" ? "מקור קנייה" : lang === "th" ? "แหล่งซื้อ" : "Source"}
+                </label>
+                <input
+                  type="text"
+                  value={sourceStore}
+                  onChange={(e) => setSourceStore(e.target.value)}
+                  placeholder="Target / 7-Eleven"
+                  className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#4B525A] mb-1">
+                  {lang === "he" ? "מיקום (Bin #)" : lang === "th" ? "ชั้น / กล่อง #" : "Bin #"}
+                </label>
+                <input
+                  type="text"
+                  value={binLocation}
+                  onChange={(e) => setBinLocation(e.target.value)}
+                  placeholder="A3"
+                  className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#4B525A] mb-1">
+                  {lang === "he" ? "מצב מוצר" : lang === "th" ? "สภาพสินค้า" : "Condition"}
+                </label>
+                <select
+                  value={condition}
+                  onChange={(e) => setCondition(e.target.value)}
+                  className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-xs"
+                >
+                  <option value="New">New</option>
+                  <option value="Like New">Like New</option>
+                  <option value="Good">Good</option>
+                  <option value="Pre-owned">Pre-owned</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#4B525A] mb-1">
+                  {lang === "he" ? "פרופיל משלוח" : lang === "th" ? "โปรไฟล์ส่ง" : "Shipping"}
+                </label>
+                <input
+                  type="text"
+                  value={shippingProfile}
+                  onChange={(e) => setShippingProfile(e.target.value)}
+                  placeholder="0-1 lb"
+                  className="w-full px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-xs"
+                />
               </div>
             </div>
 

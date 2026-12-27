@@ -10,30 +10,31 @@ import {
   Globe,
   HelpCircle,
   History,
+  Laptop,
   Layers,
   Loader2,
   LogOut,
-  Percent,
   Plug,
+  RotateCcw,
   Rocket,
   Search,
   Settings,
   ShoppingBag,
   Smartphone,
-  Sparkles,
   Store,
   Trash2,
   TrendingDown,
-  TrendingUp,
   Upload,
   User,
 } from "lucide-react";
-import { ApiError, api } from "./api";
+import { ApiError, api, type ExportCsvFormat } from "./api";
 import { BillingModal } from "./components/BillingModal";
+import { CsvImportHelperModal } from "./components/CsvImportHelperModal";
 import { InstantStorefront } from "./components/InstantStorefront";
 import { IntegrationsModal } from "./components/IntegrationsModal";
 import { LandingPage } from "./components/LandingPage";
 import { LoginView } from "./components/LoginView";
+import { PowerSellerPanel } from "./components/PowerSellerPanel";
 import { ProductCard } from "./components/ProductCard";
 import { ProductModal } from "./components/ProductModal";
 import { SellerStoreOrdersView } from "./components/SellerStoreOrdersView";
@@ -42,13 +43,24 @@ import { ShelfOverlay } from "./components/ShelfOverlay";
 import { StoreLaunchGuideModal } from "./components/StoreLaunchGuideModal";
 import { StorefrontView } from "./components/StorefrontView";
 import { LanguageSwitcher, useI18n } from "./i18n";
+import {
+  acquireScreenWakeLock,
+  clearBatchQueue,
+  loadInterruptedBatch,
+  persistBatchQueue,
+  queuedItemsToFiles,
+  releaseScreenWakeLock,
+  removeBatchQueueItem,
+  type QueuedPhotoItem,
+} from "./lib/draftRecovery";
+import { prepareImageForUpload } from "./lib/imagePrep";
 import type {
   AppSettings,
+  HandoffState,
   ImageMode,
   IntegrationsView,
   ProductItem,
   RoundingMode,
-  SampleImage,
   ScanRecord,
   ScanSummary,
   UserProfile,
@@ -337,7 +349,13 @@ export default function App() {
   const [roundingDraft, setRoundingDraft] = useState<RoundingMode>("whole");
   const [applyingPricing, setApplyingPricing] = useState(false);
   const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
-  const [showSellPanel, setShowSellPanel] = useState(false);
+  const [showSellPanel, setShowSellPanel] = useState(true);
+  const [exportRegion, setExportRegion] = useState<"us" | "th">("us");
+  const [numberTitlesExport, setNumberTitlesExport] = useState(false);
+  const [csvHelperFormat, setCsvHelperFormat] = useState<ExportCsvFormat | null>(null);
+  const [interruptedPhotos, setInterruptedPhotos] = useState<QueuedPhotoItem[]>([]);
+  const [handoffState, setHandoffState] = useState<HandoffState | null>(null);
+  const [savingHandoff, setSavingHandoff] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -362,10 +380,14 @@ export default function App() {
       api.getMyStore().catch(() => null),
     ]);
     setSettings(setRes);
+    setHandoffState(setRes.handoff_state ?? null);
     setIntegrations(intRes);
     setScans(scansRes.scans);
     setWallet(walRes);
     if (storeRes) setNewOrdersCount(storeRes.new_orders_count);
+    loadInterruptedBatch()
+      .then((pending) => setInterruptedPhotos(pending))
+      .catch(() => {});
 
     if (scansRes.scans.length > 0) {
       const latest = await api.getScan(scansRes.scans[0].id);
@@ -498,22 +520,42 @@ export default function App() {
     setStorefrontProduct(null);
   };
 
-  const handleUploadFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList).filter(
-      (f) => f.type.startsWith("image/") || /\.(jpg|jpeg|png|webp)$/i.test(f.name)
+  const handleUploadFiles = async (fileList: FileList | File[], fromRecovery = false) => {
+    const rawFiles = Array.from(fileList).filter(
+      (f) => f.type.startsWith("image/") || /\.(jpg|jpeg|png|webp|heic|heif)$/i.test(f.name)
     );
-    if (files.length === 0) return;
+    if (rawFiles.length === 0) return;
 
     setScanning(true);
     setStatusBanner(null);
-    setBatchJobs(files.map((f) => ({ name: f.name, status: "queued" })));
+    setBatchJobs(rawFiles.map((f) => ({ name: f.name, status: "queued" })));
+
+    await acquireScreenWakeLock();
+
+    // Step 1: Client-side HEIC conversion, EXIF rotation fix & resize (<1MB JPEG) + IndexedDB persistence
+    const preparedQueue: { id: string; file: File }[] = [];
+    for (let i = 0; i < rawFiles.length; i++) {
+      setScanStageText(
+        lang === "he"
+          ? `מכין ומכווץ תמונה ${i + 1}/${rawFiles.length} (${rawFiles[i].name})...`
+          : lang === "th"
+          ? `กำลังเตรียมและย่อรูปภาพ ${i + 1}/${rawFiles.length} (${rawFiles[i].name})...`
+          : `Preparing & optimizing photo ${i + 1}/${rawFiles.length} (${rawFiles[i].name})...`
+      );
+      const prep = fromRecovery ? { file: rawFiles[i] } : await prepareImageForUpload(rawFiles[i]);
+      preparedQueue.push({ id: `q_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`, file: prep.file });
+    }
+
+    await persistBatchQueue(preparedQueue);
+    setInterruptedPhotos([]);
+
     setScanStageText(
-      files.length > 1
-        ? ux.scanningStageBatch(1, files.length, files[0].name)
-        : ux.scanningStageSingle(files[0].name)
+      preparedQueue.length > 1
+        ? ux.scanningStageBatch(1, preparedQueue.length, preparedQueue[0].file.name)
+        : ux.scanningStageSingle(preparedQueue[0].file.name)
     );
 
-    const CONCURRENCY = Math.min(3, files.length);
+    const CONCURRENCY = Math.min(3, preparedQueue.length);
     let nextIdx = 0;
     let completedCount = 0;
     let firstScanShown = false;
@@ -521,14 +563,16 @@ export default function App() {
     const errors: string[] = [];
 
     const runWorker = async () => {
-      while (nextIdx < files.length) {
+      while (nextIdx < preparedQueue.length) {
         const idx = nextIdx++;
-        const f = files[idx];
+        const item = preparedQueue[idx];
+        const f = item.file;
         setBatchJobs((prev) =>
           prev.map((j, i) => (i === idx ? { ...j, status: "scanning" } : j))
         );
         try {
-          const scanned = await api.uploadShelf(f, true, lang);
+          const scanned = await api.uploadShelf(f, true, lang, true);
+          await removeBatchQueueItem(item.id);
           lastCompletedScan = scanned;
           completedCount += 1;
           setBatchJobs((prev) =>
@@ -537,11 +581,10 @@ export default function App() {
             )
           );
           setScanStageText(
-            files.length > 1
-              ? ux.scanningStageBatch(completedCount, files.length, f.name)
+            preparedQueue.length > 1
+              ? ux.scanningStageBatch(completedCount, preparedQueue.length, f.name)
               : ux.scanningStageSingle(f.name)
           );
-          // Show first completed shelf immediately so seller can start reviewing while rest finish!
           if (!firstScanShown) {
             firstScanShown = true;
             setActiveScan(scanned);
@@ -563,7 +606,10 @@ export default function App() {
     try {
       await Promise.all(Array.from({ length: CONCURRENCY }, () => runWorker()));
       await refreshScanList();
-      if (files.length > 1 && completedCount > 0) {
+      if (errors.length === 0) {
+        await clearBatchQueue();
+      }
+      if (preparedQueue.length > 1 && completedCount > 0) {
         const master = await api.getMasterCatalog();
         setActiveScan(master);
         setIsMasterCatalog(true);
@@ -571,7 +617,7 @@ export default function App() {
         setView("workspace");
         setStatusBanner({
           kind: errors.length > 0 ? "err" : "ok",
-          text: `Batch complete (${completedCount}/${files.length} photos in parallel) — ${master.product_count} verified products in your Master Catalog.${
+          text: `Batch complete (${completedCount}/${preparedQueue.length} photos) — ${master.product_count} products in your Master Catalog.${
             errors.length > 0 ? ` Failed: ${errors[0]}` : ""
           }`,
         });
@@ -584,9 +630,53 @@ export default function App() {
         setStatusBanner({ kind: "err", text: errors[0] });
       }
     } finally {
+      await releaseScreenWakeLock();
       setScanning(false);
       setScanStageText("");
       setTimeout(() => setBatchJobs([]), 2500);
+    }
+  };
+
+  const handleSaveHandoff = async () => {
+    if (!activeScan) return;
+    setSavingHandoff(true);
+    try {
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const res = await api.saveHandoff({
+        scan_id: isMasterCatalog ? "master" : activeScan.id,
+        filename: activeScan.filename,
+        product_count: activeScan.products.length,
+        device_label: isMobile ? "Phone" : "Desktop",
+      });
+      setHandoffState(res.handoff);
+      setStatusBanner({
+        kind: "ok",
+        text:
+          lang === "he"
+            ? "הסשן נשמר לענן. פתח את shelfdropai.xyz במחשב והקלק על 'המשך מהטלפון' כדי לערוך ולייצא."
+            : lang === "th"
+            ? "บันทึกเซสชันขึ้นคลาวด์แล้ว เปิด shelfdropai.xyz บนคอมพิวเตอร์แล้วกด 'ทำต่อจากมือถือ'"
+            : "Session synced to cloud. Open shelfdropai.xyz on your computer to continue editing and exporting.",
+      });
+    } finally {
+      setSavingHandoff(false);
+    }
+  };
+
+  const handleResumeHandoff = async () => {
+    if (!handoffState) return;
+    try {
+      if (handoffState.scan_id === "master") {
+        await openMasterCatalog();
+      } else {
+        await loadScan(handoffState.scan_id);
+        setView("workspace");
+      }
+      await api.clearHandoff();
+      setHandoffState(null);
+    } catch {
+      await api.clearHandoff().catch(() => {});
+      setHandoffState(null);
     }
   };
 
@@ -729,21 +819,19 @@ export default function App() {
     }
   };
 
-  const handleExportDownload = async (
-    fmt: "shopify" | "woocommerce" | "shopee" | "ebay" | "amazon" | "excel"
-  ) => {
+  const handleExportDownload = async (fmt: ExportCsvFormat) => {
     if (!activeScan) return;
     setExportingFmt(fmt);
     setStatusBanner(null);
     try {
       if (isMasterCatalog) {
-        await api.downloadMasterExport(fmt);
+        await api.downloadMasterExport(fmt, numberTitlesExport);
       } else {
-        await api.downloadExport(activeScan.id, fmt);
+        await api.downloadExport(activeScan.id, fmt, numberTitlesExport);
       }
       setActiveScan((prev) => (prev ? { ...prev, export_unlocked: true } : prev));
       await refreshWallet();
-      setStatusBanner({ kind: "ok", text: ux.exportTips[fmt] });
+      setCsvHelperFormat(fmt);
     } catch (err) {
       if (!handleCreditError(err)) {
         setStatusBanner({
@@ -908,8 +996,8 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF9F6]">
+        <Loader2 className="w-7 h-7 animate-spin text-[#111315]" />
       </div>
     );
   }
@@ -969,7 +1057,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -1167,6 +1255,83 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {/* Interrupted Batch Recovery Banner (IndexedDB) */}
+        {interruptedPhotos.length > 0 && !scanning && (
+          <div className="p-4 rounded-[14px] border border-[#C93D1D]/30 bg-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <RotateCcw className="w-5 h-5 text-[#C93D1D] shrink-0" strokeWidth={1.75} />
+              <div className="text-sm text-[#111315]">
+                <span className="font-semibold">
+                  {lang === "he"
+                    ? `נמצאה אצווה שנקטעה (${interruptedPhotos.length} תמונות שמורות)`
+                    : lang === "th"
+                    ? `พบชุดรูปที่อัปโหลดค้างไว้ (${interruptedPhotos.length} รูป)`
+                    : `Interrupted batch found (${interruptedPhotos.length} photos saved)`}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleUploadFiles(queuedItemsToFiles(interruptedPhotos), true)}
+                className="min-h-[38px] px-4 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-xs font-medium transition-colors"
+              >
+                {lang === "he" ? "המשך העלאה" : lang === "th" ? "ทำต่อทันที" : "Resume upload"}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearBatchQueue();
+                  setInterruptedPhotos([]);
+                }}
+                className="min-h-[38px] px-3 rounded-[10px] border border-[#111315]/15 bg-[#FAF9F6] text-xs font-medium text-[#4B525A]"
+              >
+                {lang === "he" ? "מחק" : lang === "th" ? "ล้าง" : "Discard"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Phone -> Desktop Handoff Banner */}
+        {handoffState && !scanning && (
+          <div className="p-4 rounded-[14px] border border-[#111315]/15 bg-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Laptop className="w-5 h-5 text-[#111315] shrink-0" strokeWidth={1.75} />
+              <div className="text-sm text-[#111315] truncate">
+                <span className="font-semibold">
+                  {lang === "he"
+                    ? `המשך סשן מ-${handoffState.device_label}`
+                    : lang === "th"
+                    ? `ทำต่อจาก ${handoffState.device_label}`
+                    : `Continue session from ${handoffState.device_label}`}
+                </span>{" "}
+                <span className="text-[#4B525A]">
+                  ({handoffState.filename} · {handoffState.product_count})
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResumeHandoff}
+                className="min-h-[38px] px-4 rounded-[10px] bg-[#111315] hover:bg-[#26292E] text-white text-xs font-medium transition-colors"
+              >
+                {lang === "he" ? "טען סריקה" : lang === "th" ? "เปิดรายการ" : "Open session"}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await api.clearHandoff().catch(() => {});
+                  setHandoffState(null);
+                }}
+                className="min-h-[38px] px-3 rounded-[10px] border border-[#111315]/15 bg-[#FAF9F6] text-xs font-medium text-[#4B525A]"
+              >
+                {ux.close}
+              </button>
+            </div>
+          </div>
+        )}
+
         {statusBanner && (
           <div
             className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 ${
@@ -1267,22 +1432,22 @@ export default function App() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-2">
-              <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <History className="w-4 h-4 text-slate-500" />
+            <div className="lg:col-span-5 bg-white rounded-[14px] border border-[#111315]/10 p-4 flex flex-col justify-between gap-2">
+              <div className="text-xs font-semibold text-[#111315] flex items-center gap-1.5">
+                <History className="w-4 h-4 text-[#78808A]" strokeWidth={1.75} />
                 {t.myScans} ({scans.length})
               </div>
               {scans.length === 0 ? (
-                <div className="text-xs text-slate-400 py-2">{t.noScansYet}</div>
+                <div className="text-xs text-[#78808A] py-2">{t.noScansYet}</div>
               ) : (
                 <div className="flex flex-col gap-1.5 max-h-24 overflow-y-auto">
                   {scans.slice(0, 8).map((sc) => (
                     <div
                       key={sc.id}
-                      className={`px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-1 transition ${
+                      className={`px-2.5 py-1.5 rounded-[8px] text-xs flex items-center justify-between gap-1 transition-colors ${
                         activeScan?.id === sc.id
-                          ? "bg-indigo-50 text-indigo-800 font-bold"
-                          : "hover:bg-slate-50 text-slate-600"
+                          ? "bg-[#F3F2EE] text-[#111315] font-semibold"
+                          : "hover:bg-[#FAF9F6] text-[#4B525A]"
                       }`}
                     >
                       <button
@@ -1291,13 +1456,13 @@ export default function App() {
                       >
                         {sc.filename}
                       </button>
-                      <span className="text-[10px] bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+                      <span className="text-[10px] font-mono-num bg-white px-1.5 py-0.5 rounded border border-[#111315]/10 shrink-0">
                         {sc.product_count}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleDeleteEntireScan(sc.id)}
-                        className="p-1 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600 shrink-0"
+                        className="p-1 rounded hover:bg-rose-50 text-[#78808A] hover:text-[#B91C1C] shrink-0"
                         title="Delete scan and all its images permanently"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1333,45 +1498,61 @@ export default function App() {
         {/* Active Scan Workspace */}
         {activeScan && view === "workspace" && (
           <>
-            {/* Crystal-Clear Guided "What To Do Next?" Action Hub */}
-            <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-              {/* Top Ready Status Banner */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+            {/* Guided Workspace Action Hub (unslop-ui unified palette) */}
+            <section className="bg-white rounded-[16px] border border-[#111315]/10 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#111315]/10">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
+                  <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0 mt-0.5" strokeWidth={1.75} />
                   <div>
-                    <div className="text-sm sm:text-base font-black text-slate-900">
+                    <div className="text-sm sm:text-base font-semibold text-[#111315]">
                       {ux.nextStepHeader}
                     </div>
-                    <div className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                    <div className="text-xs sm:text-sm text-[#4B525A] mt-0.5">
                       {ux.step1Ready(activeScan.products.length)}
                     </div>
                   </div>
                 </div>
-                <button
-                  onClick={handleEnrichAll}
-                  disabled={enrichingAll}
-                  className="min-h-[42px] px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition shrink-0"
-                >
-                  {enrichingAll ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Globe className="w-4 h-4" />
-                  )}
-                  {t.btnEnrichAll}
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSaveHandoff}
+                    disabled={savingHandoff}
+                    className="min-h-[40px] px-3.5 rounded-[10px] border border-[#111315]/15 bg-[#FAF9F6] hover:bg-[#F3F2EE] text-[#111315] text-xs font-medium flex items-center gap-1.5 transition-colors"
+                  >
+                    {savingHandoff ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Laptop className="w-3.5 h-3.5 text-[#4B525A]" strokeWidth={1.75} />
+                    )}
+                    {lang === "he"
+                      ? "המשך מהמחשב"
+                      : lang === "th"
+                      ? "ทำต่อบนคอม"
+                      : "Continue on desktop"}
+                  </button>
+                  <button
+                    onClick={handleEnrichAll}
+                    disabled={enrichingAll}
+                    className="min-h-[40px] px-3.5 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {enrichingAll ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Globe className="w-3.5 h-3.5 text-[#4B525A]" strokeWidth={1.75} />
+                    )}
+                    {t.btnEnrichAll}
+                  </button>
+                </div>
               </div>
 
-              {/* Step 1: Simple 1-Tap Profit Margin */}
+              {/* Step 1: 1-Tap Profit Margin */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs sm:text-sm font-black text-slate-900">
+                    <span className="text-xs sm:text-sm font-semibold text-[#111315]">
                       {ux.step2Label}
                     </span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-[#78808A]">
                       (
                       {adjustDraft === 0
                         ? t.pricingExact
@@ -1384,7 +1565,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowAdvancedPricing((v) => !v)}
-                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 py-1"
+                    className="text-xs font-medium text-[#C93D1D] hover:underline flex items-center gap-1 py-1"
                   >
                     {showAdvancedPricing ? ux.hidePricing : ux.morePricing}
                     {showAdvancedPricing ? (
@@ -1406,12 +1587,10 @@ export default function App() {
                           setAdjustDraft(pct);
                           applyBulkPricing(pct);
                         }}
-                        className={`min-h-[42px] px-3 sm:px-4 rounded-xl text-sm font-extrabold border transition ${
+                        className={`min-h-[42px] px-3 sm:px-4 rounded-[10px] text-sm font-mono-num font-medium border transition-colors ${
                           active
-                            ? pct > 0
-                              ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
-                              : "bg-slate-900 border-slate-900 text-white shadow-sm"
-                            : "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100"
+                            ? "bg-[#111315] border-[#111315] text-white"
+                            : "bg-[#FAF9F6] border-[#111315]/15 text-[#111315] hover:border-[#111315]/40"
                         }`}
                       >
                         {pct > 0 ? `+${pct}%` : "0%"}
@@ -1424,25 +1603,25 @@ export default function App() {
                       type="button"
                       onClick={() => handlePriceByMarket(-5)}
                       disabled={applyingMarketPrice}
-                      className="col-span-4 sm:col-span-1 min-h-[42px] px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                      className="col-span-4 sm:col-span-1 min-h-[42px] px-4 rounded-[10px] bg-white hover:bg-[#FAF9F6] border border-[#111315]/15 text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
                     >
                       {applyingMarketPrice ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <TrendingDown className="w-4 h-4" />
+                        <TrendingDown className="w-4 h-4 text-[#15803D]" />
                       )}
                       {lang === "he"
                         ? "-5% מתחת למחיר השוק"
                         : lang === "th"
                         ? "ตั้งราคาต่ำกว่าตลาด -5%"
-                        : "Beat Online Market (-5%)"}
+                        : "Beat online market (-5%)"}
                     </button>
                   )}
                 </div>
 
                 {/* Collapsible Advanced Pricing Controls */}
                 {showAdvancedPricing && (
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 mt-2">
+                  <div className="p-3.5 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10 space-y-3 mt-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {PRICE_PRESETS.map((pct) => {
                         const active = adjustDraft === pct;
@@ -1454,14 +1633,10 @@ export default function App() {
                               setAdjustDraft(pct);
                               applyBulkPricing(pct);
                             }}
-                            className={`min-h-[36px] px-3 rounded-lg text-xs font-bold border transition ${
+                            className={`min-h-[36px] px-3 rounded-[8px] text-xs font-mono-num font-medium border transition-colors ${
                               active
-                                ? pct < 0
-                                  ? "bg-amber-500 border-amber-500 text-white"
-                                  : pct > 0
-                                  ? "bg-emerald-600 border-emerald-600 text-white"
-                                  : "bg-slate-900 border-slate-900 text-white"
-                                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                                ? "bg-[#111315] border-[#111315] text-white"
+                                : "bg-white border-[#111315]/15 text-[#4B525A] hover:text-[#111315]"
                             }`}
                           >
                             {pct > 0 ? `+${pct}%` : `${pct}%`}
@@ -1472,7 +1647,7 @@ export default function App() {
 
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                        <span className="text-xs font-bold text-amber-700">-80%</span>
+                        <span className="text-xs font-mono-num text-[#78808A]">-80%</span>
                         <input
                           type="range"
                           min={-80}
@@ -1480,26 +1655,26 @@ export default function App() {
                           step={5}
                           value={Math.max(-80, Math.min(200, adjustDraft))}
                           onChange={(e) => setAdjustDraft(Number(e.target.value))}
-                          className="flex-1 accent-indigo-600"
+                          className="flex-1 accent-[#111315]"
                         />
-                        <span className="text-xs font-bold text-emerald-700">+200%</span>
+                        <span className="text-xs font-mono-num text-[#15803D]">+200%</span>
                       </div>
 
                       <div className="flex items-center gap-1.5 text-xs">
-                        <span className="font-semibold text-slate-600">{t.changePct}</span>
+                        <span className="font-medium text-[#4B525A]">{t.changePct}</span>
                         <input
                           type="number"
                           min={-90}
                           max={500}
                           value={adjustDraft}
                           onChange={(e) => setAdjustDraft(Number(e.target.value))}
-                          className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-center bg-white"
+                          className="w-16 px-2 py-1.5 rounded-[8px] border border-[#111315]/15 text-xs font-mono-num font-medium text-center bg-white"
                           dir="ltr"
                         />
                       </div>
 
                       <div className="flex items-center gap-1.5 text-xs">
-                        <span className="font-semibold text-slate-600">
+                        <span className="font-medium text-[#4B525A]">
                           {t.rateLabel} ({activeScan.shelf_currency}→{activeScan.sell_currency}):
                         </span>
                         <input
@@ -1507,7 +1682,7 @@ export default function App() {
                           step="0.01"
                           value={exchangeDraft}
                           onChange={(e) => setExchangeDraft(e.target.value)}
-                          className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-center bg-white"
+                          className="w-16 px-2 py-1.5 rounded-[8px] border border-[#111315]/15 text-xs font-mono-num text-center bg-white"
                           dir="ltr"
                         />
                         <button
@@ -1516,7 +1691,7 @@ export default function App() {
                             setExchangeDraft("1");
                             applyBulkPricing(adjustDraft, 1.0, roundingDraft, true);
                           }}
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                          className="px-2.5 py-1.5 rounded-[8px] bg-white border border-[#111315]/15 hover:bg-[#F3F2EE] text-xs font-medium text-[#111315]"
                         >
                           {t.sameCurrencyBtn}
                         </button>
@@ -1525,7 +1700,7 @@ export default function App() {
                       <select
                         value={roundingDraft}
                         onChange={(e) => setRoundingDraft(e.target.value as RoundingMode)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white"
+                        className="px-2.5 py-1.5 rounded-[8px] border border-[#111315]/15 text-xs font-medium bg-white"
                       >
                         <option value="whole">{t.roundWhole}</option>
                         <option value="dot90">{t.round90}</option>
@@ -1535,7 +1710,7 @@ export default function App() {
                       <button
                         onClick={() => applyBulkPricing()}
                         disabled={applyingPricing}
-                        className="min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                        className="min-h-[40px] px-4 rounded-[10px] bg-[#111315] hover:bg-[#26292E] text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
                       >
                         {applyingPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         {t.applyAllBtn(activeScan.products.length)}
@@ -1545,20 +1720,20 @@ export default function App() {
                 )}
               </div>
 
-              {/* Step 2: Two HUGE Unmistakable Selling Paths */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              {/* Step 2: Selling Paths */}
+              <div className="space-y-2.5 pt-2 border-t border-[#111315]/10">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs sm:text-sm font-black text-slate-900">
+                  <span className="text-xs sm:text-sm font-semibold text-[#111315]">
                     {ux.step3Label}
                   </span>
-                  <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
-                    <Coins className="w-3.5 h-3.5 text-amber-600" />
+                  <span className="text-xs font-medium text-[#4B525A] flex items-center gap-1.5">
+                    <Coins className="w-3.5 h-3.5 text-[#78808A]" />
                     {wallet?.plan_name === "unlimited" ? (
-                      <span className="text-violet-700 font-extrabold">
+                      <span className="text-[#111315] font-semibold">
                         {ux.unlimitedFreeBadge}
                       </span>
                     ) : activeScan.export_unlocked ? (
-                      <span className="text-emerald-700">{t.unlockedMsg}</span>
+                      <span className="text-[#15803D]">{t.unlockedMsg}</span>
                     ) : (
                       <span>{t.costLine(activePublishedCount)}</span>
                     )}
@@ -1735,91 +1910,188 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="space-y-2 pt-2 border-t border-slate-200">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                        <button
-                          onClick={() => handleExportDownload("shopify")}
-                          disabled={exportingFmt !== null}
-                          className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
-                        >
-                          {exportingFmt === "shopify" ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Download className="w-4 h-4 text-emerald-600" />
-                          )}
-                          Shopify CSV
-                        </button>
+                    <div className="space-y-3 pt-3 border-t border-[#111315]/10">
+                      {/* Region Tabs + Live-Show #1/#2 Numbering Toggle */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="inline-flex bg-white p-1 rounded-[10px] border border-[#111315]/10">
+                          <button
+                            type="button"
+                            onClick={() => setExportRegion("us")}
+                            className={`px-3 py-1 rounded-[7px] text-xs font-medium transition-colors ${
+                              exportRegion === "us"
+                                ? "bg-[#111315] text-white"
+                                : "text-[#4B525A] hover:text-[#111315]"
+                            }`}
+                          >
+                            {lang === "he"
+                              ? "ארה״ב וגלובלי (Shopify / Whatnot / eBay / Amazon)"
+                              : lang === "th"
+                              ? "สหรัฐฯ & สากล (Shopify / Whatnot / eBay / Amazon)"
+                              : "US & Global (Shopify / Whatnot / eBay / Amazon)"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setExportRegion("th")}
+                            className={`px-3 py-1 rounded-[7px] text-xs font-medium transition-colors ${
+                              exportRegion === "th"
+                                ? "bg-[#111315] text-white"
+                                : "text-[#4B525A] hover:text-[#111315]"
+                            }`}
+                          >
+                            {lang === "he"
+                              ? "תאילנד ו-SEA (Shopee / Lazada)"
+                              : lang === "th"
+                              ? "ประเทศไทย (Shopee / Lazada)"
+                              : "Thailand & SEA (Shopee / Lazada)"}
+                          </button>
+                        </div>
 
-                        <button
-                          onClick={() => handleExportDownload("woocommerce")}
-                          disabled={exportingFmt !== null}
-                          className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
-                        >
-                          {exportingFmt === "woocommerce" ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Download className="w-4 h-4 text-violet-600" />
-                          )}
-                          Woo CSV
-                        </button>
+                        <label className="flex items-center gap-2 text-xs font-medium text-[#111315] cursor-pointer bg-white px-3 py-1.5 rounded-[10px] border border-[#111315]/15">
+                          <input
+                            type="checkbox"
+                            checked={numberTitlesExport}
+                            onChange={(e) => setNumberTitlesExport(e.target.checked)}
+                            className="accent-[#C93D1D]"
+                          />
+                          <span>
+                            {lang === "he"
+                              ? "מספר כותרות לשידור חי (#1, #2, #3...)"
+                              : lang === "th"
+                              ? "ใส่เลขหน้าชื่อสินค้าสำหรับไลฟ์สด (#1, #2, #3...)"
+                              : "Number titles for live shows (#1, #2, #3...)"}
+                          </span>
+                        </label>
+                      </div>
 
-                        <button
-                          onClick={() => handleExportDownload("shopee")}
-                          disabled={exportingFmt !== null}
-                          className="min-h-[44px] px-3 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
-                        >
-                          {exportingFmt === "shopee" ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Download className="w-4 h-4 text-orange-600" />
-                          )}
-                          Shopee / Lazada
-                        </button>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                        {exportRegion === "us" ? (
+                          <>
+                            <button
+                              onClick={() => handleExportDownload("shopify")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "shopify" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4 text-[#15803D]" />
+                              )}
+                              Shopify CSV
+                            </button>
 
-                        <button
-                          onClick={() => handleExportDownload("ebay")}
-                          disabled={exportingFmt !== null}
-                          className="min-h-[44px] px-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
-                        >
-                          {exportingFmt === "ebay" ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Download className="w-4 h-4 text-blue-600" />
-                          )}
-                          eBay US CSV
-                        </button>
+                            <button
+                              onClick={() => handleExportDownload("whatnot")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315] bg-[#111315] hover:bg-[#26292E] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "whatnot" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4" />
+                              )}
+                              Whatnot CSV
+                            </button>
 
-                        <button
-                          onClick={() => handleExportDownload("amazon")}
-                          disabled={exportingFmt !== null}
-                          className="min-h-[44px] px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
-                        >
-                          {exportingFmt === "amazon" ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Download className="w-4 h-4 text-amber-600" />
-                          )}
-                          Amazon CSV
-                        </button>
+                            <button
+                              onClick={() => handleExportDownload("ebay")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "ebay" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4 text-[#4B525A]" />
+                              )}
+                              eBay US CSV
+                            </button>
+
+                            <button
+                              onClick={() => handleExportDownload("amazon")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "amazon" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4 text-[#4B525A]" />
+                              )}
+                              Amazon CSV
+                            </button>
+
+                            <button
+                              onClick={() => handleExportDownload("woocommerce")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "woocommerce" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4 text-[#4B525A]" />
+                              )}
+                              Woo CSV
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => handleExportDownload("shopee")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#C93D1D] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "shopee" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4" />
+                              )}
+                              Shopee / Lazada CSV
+                            </button>
+
+                            <button
+                              onClick={() => handleExportDownload("shopify")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "shopify" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4 text-[#15803D]" />
+                              )}
+                              Shopify CSV
+                            </button>
+
+                            <button
+                              onClick={() => handleExportDownload("woocommerce")}
+                              disabled={exportingFmt !== null}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              {exportingFmt === "woocommerce" ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4 text-[#4B525A]" />
+                              )}
+                              Woo CSV
+                            </button>
+                          </>
+                        )}
 
                         <button
                           onClick={() => handleExportDownload("excel")}
                           disabled={exportingFmt !== null}
-                          className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                          className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
                         >
                           {exportingFmt === "excel" ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
                           ) : (
-                            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                            <FileSpreadsheet className="w-4 h-4 text-[#15803D]" />
                           )}
-                          Excel
+                          Excel CSV
                         </button>
 
                         <button
                           onClick={() => setShowLaunchGuide(true)}
-                          className="col-span-2 min-h-[44px] px-4 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition"
+                          className="min-h-[44px] px-3 rounded-[10px] border border-[#111315]/15 bg-[#FAF9F6] hover:bg-[#F3F2EE] text-[#111315] text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
                         >
-                          <HelpCircle className="w-4 h-4" />
+                          <HelpCircle className="w-4 h-4 text-[#4B525A]" />
                           {ux.launchGuideBtn}
                         </button>
                       </div>
@@ -1828,6 +2100,16 @@ export default function App() {
                 )}
               </div>
             </section>
+
+            {/* Power-Seller SKU Builder, Cost/Bin Tracking & Saved Presets */}
+            <PowerSellerPanel
+              scan={activeScan}
+              isMasterCatalog={isMasterCatalog}
+              settings={settings}
+              onScanUpdated={(updated) => setActiveScan(updated)}
+              onSettingsUpdated={setSettings}
+              onToast={(kind, text) => setStatusBanner({ kind, text })}
+            />
 
             {/* Split Workspace: Interactive Shelf Map (or Master Catalog full-width grid) */}
             <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -1918,39 +2200,31 @@ export default function App() {
           </>
         )}
 
-        {/* Empty welcome state — clean, localized 3-step guided onboarding */}
+        {/* Empty welcome state — unslop-ui unified studio palette */}
         {!activeScan && !scanning && view === "workspace" && (
-          <section className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-9 max-w-4xl mx-auto space-y-6 shadow-sm">
+          <section className="bg-white rounded-[16px] border border-[#111315]/10 p-6 sm:p-9 max-w-4xl mx-auto space-y-6">
             <div className="text-center space-y-2 max-w-2xl mx-auto">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
-                <Camera className="w-7 h-7" />
-              </div>
-              <h2 className="text-2xl font-black text-slate-900">
+              <h2 className="text-2xl font-semibold text-[#111315]">
                 {t.welcomeTitle(user.display_name, wallet?.credits_balance ?? 15)}
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">{t.welcomeDesc}</p>
+              <p className="text-sm text-[#4B525A] leading-relaxed">{t.welcomeDesc}</p>
             </div>
 
-            <div className="space-y-3">
-              <div className="text-xs font-extrabold text-indigo-700 uppercase tracking-wider text-center">
-                {ux.onboardTitle}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                {ux.onboardSteps.map((st) => (
-                  <div
-                    key={st.num}
-                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0">
-                        {st.num}
-                      </span>
-                      <span className="font-extrabold text-xs text-slate-900">{st.title}</span>
-                    </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">{st.desc}</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {ux.onboardSteps.map((st) => (
+                <div
+                  key={st.num}
+                  className="p-4 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10 space-y-1.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-[#111315] text-white text-xs font-mono-num font-semibold flex items-center justify-center shrink-0">
+                      {st.num}
+                    </span>
+                    <span className="font-semibold text-xs text-[#111315]">{st.title}</span>
                   </div>
-                ))}
-              </div>
+                  <p className="text-xs text-[#4B525A] leading-relaxed">{st.desc}</p>
+                </div>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center justify-center gap-2.5 pt-2">
@@ -2085,6 +2359,13 @@ export default function App() {
           onClose={() => setShowLaunchGuide(false)}
           onOpenMyStore={() => setView("my_store")}
           onOpenApis={() => setShowIntegrations(true)}
+        />
+      )}
+
+      {csvHelperFormat && (
+        <CsvImportHelperModal
+          format={csvHelperFormat}
+          onClose={() => setCsvHelperFormat(null)}
         />
       )}
 

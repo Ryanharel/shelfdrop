@@ -261,8 +261,18 @@ export const ProductCard: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Signature Price-Tag Summary (tabular-nums) */}
+        {/* Signature Price-Tag Summary (tabular-nums) + SKU / Net Profit */}
         <div className="bg-[#FAF9F6] rounded-[10px] px-3.5 py-2.5 mt-auto space-y-1.5 border border-[#111315]/10">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-[#78808A]">
+            <span className="truncate">{product.sku}</span>
+            {(product.source_store || product.bin_location) && (
+              <span className="truncate text-[#4B525A]">
+                {[product.source_store, product.bin_location ? `Bin ${product.bin_location}` : ""]
+                  .filter(Boolean)
+                  .join(" / ")}
+              </span>
+            )}
+          </div>
           <div className="flex items-center justify-between font-mono-num">
             <div>
               <div className="text-[11px] font-sans text-[#78808A]">{t.shelfPriceLbl}</div>
@@ -278,6 +288,29 @@ export const ProductCard: React.FC<Props> = ({
               </div>
             </div>
           </div>
+
+          {product.cost_price != null && product.cost_price > 0 && product.sell_price > 0 && (
+            <div className="pt-1 border-t border-[#111315]/10 flex items-center justify-between text-[11px] font-mono-num">
+              <span className="text-[#78808A]">
+                {lang === "he" ? "עלות" : lang === "th" ? "ต้นทุน" : "Cost"}:{" "}
+                {formatMoney(product.cost_price, product.sell_currency)}
+              </span>
+              <span
+                className={
+                  product.sell_price - product.cost_price >= 0
+                    ? "text-[#15803D] font-semibold"
+                    : "text-[#B91C1C] font-semibold"
+                }
+              >
+                {lang === "he" ? "רווח" : lang === "th" ? "กำไร" : "Profit"}{" "}
+                {product.sell_price - product.cost_price >= 0 ? "+" : ""}
+                {formatMoney(
+                  Number((product.sell_price - product.cost_price).toFixed(2)),
+                  product.sell_currency
+                )}
+              </span>
+            </div>
+          )}
 
           {product.market_price != null && product.market_price > 0 && (
             <div className="pt-1.5 border-t border-[#111315]/10 flex items-center justify-between text-[11px] font-mono-num">

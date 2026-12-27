@@ -57,6 +57,13 @@ class ProductItem(BaseModel):
     specs: str = ""
     sizes: List[str] = Field(default_factory=list)
     colors: List[str] = Field(default_factory=list)
+    cost_price: Optional[float] = None
+    source_store: str = ""
+    bin_location: str = ""
+    acquired_date: str = ""
+    condition: str = "New"
+    shipping_profile: str = ""
+    sku_locked: bool = False
     shelf_price: Optional[float] = None
     shelf_currency: str = "THB"
     sell_price: float = 0.0
@@ -115,6 +122,31 @@ class ScanRecord(BaseModel):
     products: List[ProductItem] = Field(default_factory=list)
 
 
+class ListingPreset(BaseModel):
+    id: str
+    name: str
+    category: str = ""
+    condition: str = "New"
+    shipping_profile: str = ""
+    markup_percent: float = 25.0
+    source_store: str = ""
+    custom_description_footer: str = ""
+
+
+class SavedDescriptionTemplate(BaseModel):
+    id: str
+    name: str
+    body: str
+
+
+class HandoffState(BaseModel):
+    scan_id: str = ""
+    filename: str = ""
+    product_count: int = 0
+    device_label: str = "Mobile"
+    saved_at: str = ""
+
+
 class AppSettings(BaseModel):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
@@ -129,6 +161,12 @@ class AppSettings(BaseModel):
     auto_select_web_image: bool = True
     auto_delete_source_photo: bool = False
     store_name: str = "ShelfDrop Store"
+    sku_format: str = "{source}-{cost}-{date}-{bin}-{number}"
+    sku_counter: int = 1
+    saved_sources: List[str] = Field(default_factory=list)
+    listing_presets: List[ListingPreset] = Field(default_factory=list)
+    saved_descriptions: List[SavedDescriptionTemplate] = Field(default_factory=list)
+    handoff_state: Optional[HandoffState] = None
 
 
 class UserIntegrations(BaseModel):
@@ -180,6 +218,8 @@ class UserIntegrations(BaseModel):
 
 
 class ProductUpdateRequest(BaseModel):
+    sku: Optional[str] = None
+    sku_locked: Optional[bool] = None
     title: Optional[str] = None
     brand: Optional[str] = None
     variant: Optional[str] = None
@@ -191,6 +231,12 @@ class ProductUpdateRequest(BaseModel):
     specs: Optional[str] = None
     sizes: Optional[List[str]] = None
     colors: Optional[List[str]] = None
+    cost_price: Optional[float] = None
+    source_store: Optional[str] = None
+    bin_location: Optional[str] = None
+    acquired_date: Optional[str] = None
+    condition: Optional[str] = None
+    shipping_profile: Optional[str] = None
     extra_photo_urls: Optional[List[str]] = None
     shelf_price: Optional[float] = None
     sell_price: Optional[float] = None

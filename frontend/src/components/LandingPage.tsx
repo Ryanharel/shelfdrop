@@ -1,17 +1,5 @@
 import React, { useEffect, useState } from "react";
-import {
-  ArrowRight,
-  Camera,
-  Check,
-  Coins,
-  Globe,
-  Layers,
-  Mail,
-  Percent,
-  Rocket,
-  ShieldCheck,
-  Smartphone,
-} from "lucide-react";
+import { BookOpen, Camera, Check, Coins, Mail, Play } from "lucide-react";
 import { api } from "../api";
 import {
   LanguageSwitcher,
@@ -21,6 +9,7 @@ import {
 } from "../i18n";
 import type { PricingPlan } from "../types";
 import { InstallPwaButton } from "./InstallPwaButton";
+import { LiveDemoModal } from "./LiveDemoModal";
 
 interface Props {
   onStartAuth: () => void;
@@ -30,7 +19,7 @@ const FALLBACK_PLANS: PricingPlan[] = [
   {
     id: "credits_100",
     name: "Starter Pack",
-    subtitle: "One-time payment · Credits never expire",
+    subtitle: "One-time payment. Credits never expire.",
     billing_type: "one_time",
     credits: 100,
     price_usd: 9.9,
@@ -39,77 +28,152 @@ const FALLBACK_PLANS: PricingPlan[] = [
     badge: "",
     features: [
       "100 product uploads to stores or CSV exports",
-      "Unlimited shelf scans — pay only when publishing",
-      "Official web photos and bulk ±% pricing control",
+      "Unlimited shelf scans, pay only when publishing",
+      "Official web photos, SKU builder, and bulk ±% pricing",
       "Credits never expire",
     ],
   },
   {
     id: "credits_500",
     name: "Business Pack",
-    subtitle: "Best value · $0.07 per product",
+    subtitle: "Best value at $0.07 per product.",
     billing_type: "one_time",
     credits: 500,
     price_usd: 34.9,
     price_thb: 1190,
     price_ils: 129,
-    badge: "Most Popular",
+    badge: "Most popular",
     features: [
-      "500 product uploads to Shopify, Shopee, Lazada, eBay & Amazon",
-      "Direct 1-click Shopify & WooCommerce API sync",
-      "Google Lens visual match + multi-photo gallery",
-      "Shareable DM catalog link for LINE & WhatsApp",
+      "500 product uploads to Shopify, Whatnot, Shopee, Lazada, eBay & Amazon",
+      "Direct 1-click Shopify, WooCommerce, Shopee & TikTok Shop API sync",
+      "Google Lens visual match, apparel studio cutouts & saved presets",
+      "Live-show #1/#2 title numbering and phone-to-desktop handoff",
     ],
   },
   {
     id: "pro_monthly",
     name: "Pro Monthly",
-    subtitle: "For high-volume sellers & sourcing teams",
+    subtitle: "For high-volume resellers and sourcing teams.",
     billing_type: "monthly",
     credits: 1500,
     price_usd: 29.9,
     price_thb: 990,
     price_ils: 119,
-    badge: "High Volume",
+    badge: "High volume",
     features: [
       "1,500 product uploads every month",
-      "Parallel batch scanning from mobile camera",
-      "Priority Google Lens + studio flat-lay cutouts",
+      "Parallel batch scanning with iPhone HEIC conversion and WakeLock",
+      "Cross-device sequential SKU counter and cost/bin profit tracking",
       "Cancel anytime",
     ],
   },
 ];
 
-const HERO_PREVIEW_COPY = {
+const SHOWCASE_COPY = {
   en: {
-    skuTag: "SHF-014 · Google Lens verified",
-    shelfSource: "Shelf tag detected",
-    marginLabel: "Live margin",
-    exportReady: "Ready for export",
-    itemBrand: "Nivea Men",
-    itemTitle: "Cool Kick Anti-Perspirant Spray 150ml",
-    itemMeta: "5 official web photos · EN / TH / HE copy",
-    marketComp: "Online avg $8.40",
+    guideLink: "Seller Guide",
+    tryDemo: "Try live demo",
+    marginLabel: "Adjust margin",
+    shelfTag: "Shelf tag",
+    sellLabel: "Sell price",
+    profitLabel: "Profit",
+    showcaseTitle: "From retail shelf photo to import-ready spreadsheet",
+    tabs: [
+      {
+        id: "detect",
+        label: "1. Shelf detection & OCR",
+        src: "/showcase/step1-shelf-detect.jpg",
+        caption: "Vision AI separates every item on the shelf and reads retail price tags.",
+      },
+      {
+        id: "cards",
+        label: "2. Enriched catalog cards",
+        src: "/showcase/step2-catalog-cards.jpg",
+        caption: "Cropped packshots, official web galleries, SKUs, and live profit margins.",
+      },
+      {
+        id: "sku",
+        label: "3. SKU Builder & Presets",
+        src: "/showcase/step3-sku-presets.jpg",
+        caption: "Custom SKU tokens, saved store policies, and #1/#2 live-show title numbering.",
+      },
+      {
+        id: "csv",
+        label: "4. Excel & Store CSV",
+        src: "/showcase/step4-excel-csv.jpg",
+        caption: "UTF-8 CSV formatted for Shopify, Whatnot, Shopee, Lazada, eBay, and Amazon.",
+      },
+    ],
   },
   th: {
-    skuTag: "SHF-014 · ยืนยันภาพจาก Google Lens",
-    shelfSource: "ราคาป้ายที่อ่านได้",
-    marginLabel: "ปรับกำไรทันที",
-    exportReady: "พร้อมส่งออกขึ้นร้าน",
-    itemBrand: "Nivea Men",
-    itemTitle: "สเปรย์ระงับกลิ่นกาย คูลคิก 150 มล.",
-    itemMeta: "ภาพทางการ 5 มุม · คำอธิบายพร้อมลงขาย",
-    marketComp: "ราคาตลาดออนไลน์ ฿289",
+    guideLink: "คู่มือผู้ขาย",
+    tryDemo: "ดูตัวอย่างจริง",
+    marginLabel: "ปรับกำไร",
+    shelfTag: "ป้ายราคา",
+    sellLabel: "ราคาขาย",
+    profitLabel: "กำไร",
+    showcaseTitle: "จากภาพชั้นวางสินค้าสู่ไฟล์ CSV พร้อมลงขายจริง",
+    tabs: [
+      {
+        id: "detect",
+        label: "1. แยกสินค้าและอ่านป้ายราคา",
+        src: "/showcase/step1-shelf-detect.jpg",
+        caption: "Vision AI แยกสินค้าทีละชิ้นและอ่านราคาป้ายอัตโนมัติ",
+      },
+      {
+        id: "cards",
+        label: "2. การ์ดสินค้าพร้อมกำไรสุทธิ",
+        src: "/showcase/step2-catalog-cards.jpg",
+        caption: "ภาพสินค้า รหัส SKU ต้นทุน ราคาขาย และกำไรสุทธิ",
+      },
+      {
+        id: "sku",
+        label: "3. ตัวสร้าง SKU และพรีเซ็ต",
+        src: "/showcase/step3-sku-presets.jpg",
+        caption: "ตั้งรูปแบบ SKU พรีเซ็ตร้านค้า และใส่เลข #1/#2 สำหรับไลฟ์สด",
+      },
+      {
+        id: "csv",
+        label: "4. ไฟล์ Excel / CSV พร้อมอัปโหลด",
+        src: "/showcase/step4-excel-csv.jpg",
+        caption: "รองรับภาษาไทยใน Excel พร้อมนำเข้า Shopee, Lazada, Shopify และ Whatnot",
+      },
+    ],
   },
   he: {
-    skuTag: "SHF-014 · מאומת Google Lens",
-    shelfSource: "מחיר מתווית המדף",
-    marginLabel: "אחוז רווח חי",
-    exportReady: "מוכן לייצוא לחנויות",
-    itemBrand: "Nivea Men",
-    itemTitle: "דאודורנט ספריי Cool Kick 150 מ״ל",
-    itemMeta: "5 תמונות רשמיות מהרשת · תיאור מקצועי",
-    marketComp: "ממוצע אונליין $8.40",
+    guideLink: "מדריך למוכר",
+    tryDemo: "נסה הדגמה חיה",
+    marginLabel: "אחוז רווח",
+    shelfTag: "תווית מדף",
+    sellLabel: "מחיר מכירה",
+    profitLabel: "רווח",
+    showcaseTitle: "מצילום מדף אמיתי לקובץ CSV מוכן להעלאה לחנות",
+    tabs: [
+      {
+        id: "detect",
+        label: "1. זיהוי מוצרים ו-OCR",
+        src: "/showcase/step1-shelf-detect.jpg",
+        caption: "Vision AI מזהה כל פריט על המדף וקורא את המחיר מהתווית.",
+      },
+      {
+        id: "cards",
+        label: "2. כרטיסי קטלוג ורווח נקי",
+        src: "/showcase/step2-catalog-cards.jpg",
+        caption: "תמונות חתוכות ורשמיות מהרשת, SKU, עלות ומחיר מכירה.",
+      },
+      {
+        id: "sku",
+        label: "3. בונה SKU ותבניות",
+        src: "/showcase/step3-sku-presets.jpg",
+        caption: "מק״ט אוטומטי עם מונה רץ, תבניות משלוח ומספור #1/#2 לשידורי לייב.",
+      },
+      {
+        id: "csv",
+        label: "4. קובץ Excel ו-CSV לחנויות",
+        src: "/showcase/step4-excel-csv.jpg",
+        caption: "קובץ מוכן לייבוא ל-Shopify, Whatnot, Shopee, Lazada, eBay ו-Amazon.",
+      },
+    ],
   },
 } as const;
 
@@ -117,7 +181,9 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
   const { lang, t } = useI18n();
   const [plans, setPlans] = useState<PricingPlan[]>(FALLBACK_PLANS);
   const [demoMargin, setDemoMargin] = useState<number>(35);
-  const hp = HERO_PREVIEW_COPY[lang];
+  const [activeShot, setActiveShot] = useState<number>(0);
+  const [showLiveDemo, setShowLiveDemo] = useState<boolean>(false);
+  const sc = SHOWCASE_COPY[lang];
 
   useEffect(() => {
     api
@@ -128,29 +194,32 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
       .catch(() => {});
   }, []);
 
-  // Interactive signature price-tag calculation (฿169 shelf price -> live sell price)
   const shelfThb = 169;
-  const sellDisplay =
+  const costUsd = 5.07;
+  const sellNum = lang === "th" ? Math.round(shelfThb * (1 + demoMargin / 100)) : Number((costUsd * (1 + demoMargin / 100)).toFixed(2));
+  const shelfDisplay = lang === "th" ? `฿${shelfThb}` : `$${costUsd.toFixed(2)}`;
+  const sellDisplay = lang === "th" ? `฿${sellNum}` : `$${sellNum.toFixed(2)}`;
+  const profitDisplay =
     lang === "th"
-      ? `฿${Math.round(shelfThb * (1 + demoMargin / 100))}`
-      : `$${(shelfThb * 0.03 * (1 + demoMargin / 100)).toFixed(2)}`;
+      ? `+฿${sellNum - shelfThb}`
+      : `+$${(sellNum - costUsd).toFixed(2)}`;
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#111315]">
-      {/* Quiet Studio Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#111315]/10">
+      {/* Studio Navbar */}
+      <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#111315]/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 shrink-0">
+          <a href="/" className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-[10px] bg-[#111315] text-white flex items-center justify-center">
               <Camera className="w-4 h-4" strokeWidth={1.75} />
             </div>
             <span className="font-semibold text-base tracking-tight text-[#111315]">
               ShelfDrop <span className="text-[#78808A] font-medium">AI</span>
             </span>
-          </div>
+          </a>
 
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#4B525A]">
-            <a href="#how-it-works" className="hover:text-[#111315] transition-colors">
+            <a href="#showcase" className="hover:text-[#111315] transition-colors">
               {t.navHow}
             </a>
             <a href="#features" className="hover:text-[#111315] transition-colors">
@@ -158,6 +227,10 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
             </a>
             <a href="#pricing" className="hover:text-[#111315] transition-colors">
               {t.navPricing}
+            </a>
+            <a href="/guide" className="hover:text-[#111315] transition-colors flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
+              {sc.guideLink}
             </a>
           </nav>
 
@@ -179,14 +252,12 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
         </div>
       </header>
 
-      {/* Hero Section — Warm Studio Paper + Real Interactive Shelf-to-SKU Preview */}
-      <section className="pt-12 pb-16 sm:pt-20 sm:pb-24 border-b border-[#111315]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left: Plain, direct offer in 3 seconds */}
-          <div className="lg:col-span-6 space-y-6">
+      {/* Hero Section */}
+      <section className="pt-10 pb-14 sm:pt-16 sm:pb-20 border-b border-[#111315]/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-6 space-y-5">
             <h1 className="text-4xl sm:text-5xl font-semibold leading-[1.1] tracking-tight text-[#111315]">
-              {t.heroTitle1}{" "}
-              <span className="text-[#C93D1D]">{t.heroTitle2}</span>
+              {t.heroTitle1} <span className="text-[#C93D1D]">{t.heroTitle2}</span>
             </h1>
 
             <p className="text-base sm:text-lg text-[#4B525A] max-w-xl leading-relaxed">
@@ -200,12 +271,19 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
               >
                 <Camera className="w-4 h-4" strokeWidth={1.75} />
                 <span>{t.heroCtaPrimary}</span>
-                <ArrowRight className="w-4 h-4 rtl:rotate-180" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLiveDemo(true)}
+                className="min-h-[48px] px-5 rounded-[10px] border border-[#111315]/20 bg-white hover:bg-[#F3F2EE] text-[#111315] font-medium text-sm flex items-center gap-2 transition-colors"
+              >
+                <Play className="w-4 h-4" strokeWidth={1.75} />
+                <span>{sc.tryDemo}</span>
               </button>
               <InstallPwaButton variant="hero" />
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs sm:text-sm text-[#4B525A]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs sm:text-sm text-[#4B525A]">
               <span className="flex items-center gap-1.5">
                 <Check className="w-4 h-4 text-[#15803D]" strokeWidth={1.75} />
                 {t.heroBullet1}
@@ -221,92 +299,52 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
             </div>
           </div>
 
-          {/* Right: Real Product Moment — Interactive Shelf-to-SKU Merchandising Card */}
+          {/* Right: Real Shelf Detection Screenshot + Live Margin Calculator */}
           <div className="lg:col-span-6">
-            <div className="bg-white rounded-[18px] border border-[#111315]/10 shadow-[0_1px_3px_rgba(17,19,21,0.04),0_12px_32px_rgba(17,19,21,0.06)] overflow-hidden">
-              {/* Quiet Top Spec Bar */}
-              <div className="px-5 py-3.5 bg-[#F3F2EE] border-b border-[#111315]/10 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#111315]">
-                  <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-                  <span className="font-mono-num">{hp.skuTag}</span>
-                </div>
-                <span className="text-xs font-mono-num text-[#78808A]">{hp.marketComp}</span>
-              </div>
-
-              {/* Merchandising Card Body */}
-              <div className="p-5 sm:p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row gap-5 items-start">
-                  {/* Clean Studio Photo Sweep Mock */}
-                  <div className="w-full sm:w-36 h-36 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10 flex flex-col items-center justify-center p-3 shrink-0">
-                    <div className="w-12 h-20 rounded-md bg-[#111315] relative flex flex-col items-center justify-center shadow-sm">
-                      <div className="w-5 h-2.5 bg-[#4B525A] rounded-t-sm absolute -top-2" />
-                      <span className="text-[9px] font-mono-num text-white/90 tracking-tight">NIVEA</span>
-                      <span className="text-[7px] text-white/60 mt-0.5">150ml</span>
-                    </div>
-                    <div className="flex items-center gap-1 mt-3">
-                      <span className="w-4 h-4 rounded bg-white border border-[#111315]/30" />
-                      <span className="w-4 h-4 rounded bg-white border border-[#111315]/10" />
-                      <span className="w-4 h-4 rounded bg-white border border-[#111315]/10" />
-                      <span className="w-4 h-4 rounded bg-white border border-[#111315]/10" />
+            <div className="bg-white rounded-[16px] border border-[#111315]/10 overflow-hidden shadow-[0_1px_3px_rgba(17,19,21,0.04),0_12px_28px_rgba(17,19,21,0.05)]">
+              <img
+                src="/showcase/step1-shelf-detect.jpg"
+                alt="ShelfDrop AI scanning a retail shelf photo into individual product SKUs and prices"
+                className="w-full h-auto block border-b border-[#111315]/10"
+              />
+              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-5 text-xs">
+                  <div>
+                    <div className="text-[#78808A]">{sc.shelfTag}</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#111315]">
+                      {shelfDisplay}
                     </div>
                   </div>
-
-                  {/* Extracted Listing Metadata */}
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <div className="text-xs font-medium text-[#78808A]">{hp.itemBrand}</div>
-                    <div className="text-lg font-semibold text-[#111315] leading-snug">
-                      {hp.itemTitle}
+                  <div>
+                    <div className="text-[#78808A]">{sc.sellLabel}</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#111315]">
+                      {sellDisplay}
                     </div>
-                    <div className="text-xs text-[#4B525A]">{hp.itemMeta}</div>
-
-                    {/* Signature Detail: Live Price-Tag Margin Strip */}
-                    <div className="pt-2">
-                      <div className="inline-flex flex-wrap items-center gap-2 px-3 py-2 rounded-[10px] bg-[#FAF9F6] border border-[#111315]/10 font-mono-num text-xs">
-                        <span className="text-[#78808A]">{hp.shelfSource}:</span>
-                        <span className="font-medium text-[#111315]">฿{shelfThb}</span>
-                        <span className="text-[#78808A]">→</span>
-                        <span className="font-semibold text-[#15803D]">+{demoMargin}%</span>
-                        <span className="text-[#78808A]">→</span>
-                        <span className="text-sm font-semibold text-[#111315]">{sellDisplay}</span>
-                      </div>
+                  </div>
+                  <div>
+                    <div className="text-[#78808A]">{sc.profitLabel}</div>
+                    <div className="font-mono-num text-sm font-semibold text-[#15803D]">
+                      {profitDisplay}
                     </div>
                   </div>
                 </div>
 
-                {/* Interactive Live Margin Control */}
-                <div className="pt-4 border-t border-[#111315]/10 flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-[#4B525A]">{hp.marginLabel}</span>
-                  <div className="flex items-center gap-1.5">
-                    {[20, 35, 50].map((pct) => {
-                      const active = demoMargin === pct;
-                      return (
-                        <button
-                          key={pct}
-                          type="button"
-                          onClick={() => setDemoMargin(pct)}
-                          className={`min-h-[34px] px-3 rounded-[8px] text-xs font-mono-num font-medium border transition-colors ${
-                            active
-                              ? "bg-[#111315] border-[#111315] text-white"
-                              : "bg-white border-[#111315]/15 text-[#4B525A] hover:border-[#111315]/40"
-                          }`}
-                        >
-                          +{pct}%
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Ready Export Destinations */}
-                <div className="pt-3 border-t border-[#111315]/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B525A]">
-                  <span className="text-[#78808A]">{hp.exportReady}</span>
-                  <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px] text-[#111315]">
-                    <span className="px-2 py-1 rounded bg-[#F3F2EE]">Shopify</span>
-                    <span className="px-2 py-1 rounded bg-[#F3F2EE]">Shopee</span>
-                    <span className="px-2 py-1 rounded bg-[#F3F2EE]">Lazada</span>
-                    <span className="px-2 py-1 rounded bg-[#F3F2EE]">eBay</span>
-                    <span className="px-2 py-1 rounded bg-[#F3F2EE]">Amazon</span>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-[#78808A] me-1">{sc.marginLabel}</span>
+                  {[20, 35, 50].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setDemoMargin(pct)}
+                      className={`min-h-[34px] px-3 rounded-[8px] text-xs font-mono-num font-medium border transition-colors ${
+                        demoMargin === pct
+                          ? "bg-[#111315] border-[#111315] text-white"
+                          : "bg-white border-[#111315]/15 text-[#4B525A] hover:border-[#111315]/40"
+                      }`}
+                    >
+                      +{pct}%
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -314,63 +352,94 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
         </div>
       </section>
 
-      {/* Quiet Marketplace Compatibility Strip */}
-      <section className="border-b border-[#111315]/10 bg-[#F3F2EE] py-5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs sm:text-sm font-medium text-[#4B525A]">
-          <span>Shopify (US & Global)</span>
-          <span className="text-[#111315]/20">·</span>
-          <span>Shopee & Lazada (TH)</span>
-          <span className="text-[#111315]/20">·</span>
+      {/* Supported Channels Strip */}
+      <section className="border-b border-[#111315]/10 bg-[#F3F2EE] py-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs sm:text-sm font-medium text-[#4B525A]">
+          <span>Shopify</span>
+          <span>Whatnot CSV</span>
+          <span>Shopee &amp; Lazada TH</span>
           <span>TikTok Shop</span>
-          <span className="text-[#111315]/20">·</span>
-          <span>eBay & Amazon CSV</span>
-          <span className="text-[#111315]/20">·</span>
-          <span>WooCommerce API</span>
+          <span>eBay &amp; Amazon</span>
+          <span>WooCommerce</span>
         </div>
       </section>
 
-      {/* Capabilities Grid — Clean Pure Sweep Cards */}
-      <section id="features" className="py-16 sm:py-24 max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
-        <div id="how-it-works" className="max-w-2xl space-y-2.5">
-          <div className="text-xs font-medium text-[#C93D1D]">{t.featuresBadge}</div>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#111315]">
-            {t.featuresTitle}
+      {/* 4 Real Product Screenshots Showcase */}
+      <section id="showcase" className="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#111315] max-w-xl">
+            {sc.showcaseTitle}
           </h2>
-          <p className="text-[#4B525A] text-sm sm:text-base leading-relaxed">{t.featuresSub}</p>
+          <a
+            href="/guide"
+            className="text-sm font-medium text-[#C93D1D] hover:underline flex items-center gap-1.5 shrink-0"
+          >
+            <BookOpen className="w-4 h-4" strokeWidth={1.75} />
+            {sc.guideLink}
+          </a>
         </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {sc.tabs.map((tab, i) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveShot(i)}
+              className={`px-3.5 py-2.5 rounded-[10px] text-xs sm:text-sm font-medium text-start border transition-colors ${
+                activeShot === i
+                  ? "bg-[#111315] border-[#111315] text-white"
+                  : "bg-white border-[#111315]/10 text-[#4B525A] hover:text-[#111315]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="bg-white rounded-[16px] border border-[#111315]/10 overflow-hidden">
+          <img
+            src={sc.tabs[activeShot].src}
+            alt={sc.tabs[activeShot].caption}
+            className="w-full h-auto block"
+            loading="lazy"
+          />
+          <div className="px-5 py-3.5 bg-[#FAF9F6] border-t border-[#111315]/10 text-sm text-[#4B525A]">
+            {sc.tabs[activeShot].caption}
+          </div>
+        </div>
+      </section>
+
+      {/* Capabilities Grid */}
+      <section id="features" className="py-14 sm:py-20 border-t border-[#111315]/10 max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#111315] max-w-2xl">
+          {t.featuresTitle}
+        </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {[
-            { icon: Smartphone, title: t.f1Title, desc: t.f1Desc },
-            { icon: Layers, title: t.f2Title, desc: t.f2Desc },
-            { icon: Globe, title: t.f3Title, desc: t.f3Desc },
-            { icon: Percent, title: t.f4Title, desc: t.f4Desc },
-            { icon: Rocket, title: t.f5Title, desc: t.f5Desc },
-            { icon: ShieldCheck, title: t.f6Title, desc: t.f6Desc },
-          ].map((f) => {
-            const Icon = f.icon;
-            return (
-              <div
-                key={f.title}
-                className="p-6 rounded-[14px] border border-[#111315]/10 bg-white space-y-3"
-              >
-                <div className="w-10 h-10 rounded-[10px] bg-[#F3F2EE] text-[#111315] flex items-center justify-center">
-                  <Icon className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <h3 className="font-semibold text-base text-[#111315]">{f.title}</h3>
-                <p className="text-sm text-[#4B525A] leading-relaxed">{f.desc}</p>
-              </div>
-            );
-          })}
+            { title: t.f1Title, desc: t.f1Desc },
+            { title: t.f2Title, desc: t.f2Desc },
+            { title: t.f3Title, desc: t.f3Desc },
+            { title: t.f4Title, desc: t.f4Desc },
+            { title: t.f5Title, desc: t.f5Desc },
+            { title: t.f6Title, desc: t.f6Desc },
+          ].map((f) => (
+            <div
+              key={f.title}
+              className="p-6 rounded-[14px] border border-[#111315]/10 bg-white space-y-2"
+            >
+              <h3 className="font-semibold text-base text-[#111315]">{f.title}</h3>
+              <p className="text-sm text-[#4B525A] leading-relaxed">{f.desc}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* Pricing Section — Pay Per Upload */}
-      <section id="pricing" className="py-16 sm:py-24 bg-[#F3F2EE] border-t border-[#111315]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="text-xs font-medium text-[#15803D]">{t.pricingBadge}</div>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#111315]">
+      {/* Pricing Section */}
+      <section id="pricing" className="py-16 sm:py-20 bg-[#F3F2EE] border-t border-[#111315]/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="max-w-2xl space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#111315]">
               {t.pricingTitle}
             </h2>
             <p className="text-[#4B525A] text-sm sm:text-base">{t.pricingSub}</p>
@@ -392,19 +461,13 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-semibold text-lg">{loc.name}</h3>
-                      {loc.badge && (
-                        <span
-                          className={`text-xs font-medium px-2.5 py-1 rounded-[8px] whitespace-nowrap shrink-0 ${
-                            isPopular
-                              ? "bg-white/10 text-white"
-                              : "bg-[#F3F2EE] text-[#4B525A]"
-                          }`}
-                        >
+                      {isPopular && loc.badge && (
+                        <span className="text-xs font-medium px-2.5 py-1 rounded-[8px] bg-white/10 text-white whitespace-nowrap shrink-0">
                           {loc.badge}
                         </span>
                       )}
                     </div>
-                    <p className={`text-xs ${isPopular ? "text-white/65" : "text-[#78808A]"}`}>
+                    <p className={`text-xs ${isPopular ? "text-white/70" : "text-[#78808A]"}`}>
                       {loc.subtitle}
                     </p>
 
@@ -412,7 +475,7 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
                       <span className="text-3xl font-semibold font-mono-num">
                         {formatPlanPrice(plan, lang)}
                       </span>
-                      <span className={`text-xs ${isPopular ? "text-white/65" : "text-[#78808A]"}`}>
+                      <span className={`text-xs ${isPopular ? "text-white/70" : "text-[#78808A]"}`}>
                         {plan.billing_type === "monthly" ? t.perMonth : t.oneTime}
                       </span>
                     </div>
@@ -420,7 +483,7 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
                     <div
                       className={`inline-flex items-center gap-1.5 text-xs font-mono-num font-medium px-2.5 py-1.5 rounded-[8px] ${
                         isPopular
-                          ? "bg-white/10 text-white/90"
+                          ? "bg-white/10 text-white"
                           : "bg-[#FAF9F6] border border-[#111315]/10 text-[#111315]"
                       }`}
                     >
@@ -437,7 +500,7 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
                             }`}
                             strokeWidth={1.75}
                           />
-                          <span className={isPopular ? "text-white/80" : "text-[#4B525A]"}>
+                          <span className={isPopular ? "text-white/85" : "text-[#4B525A]"}>
                             {feat}
                           </span>
                         </li>
@@ -462,12 +525,23 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
         </div>
       </section>
 
-      {/* Quiet Carbon Ink Footer */}
+      {/* Footer */}
       <footer className="bg-[#111315] text-[#A1A6AD] py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2 text-white font-medium">
-            <Camera className="w-4 h-4 text-white/70" strokeWidth={1.75} />
-            <span>ShelfDrop AI · US & Thailand Retail-to-Online Studio</span>
+          <div className="flex flex-wrap items-center gap-5">
+            <span className="text-white font-medium">ShelfDrop AI</span>
+            <a href="/guide" className="hover:text-white transition-colors">
+              {sc.guideLink}
+            </a>
+            <a href="/about" className="hover:text-white transition-colors">
+              About
+            </a>
+            <a href="/contact" className="hover:text-white transition-colors">
+              Contact
+            </a>
+            <a href="/privacy" className="hover:text-white transition-colors">
+              Privacy
+            </a>
           </div>
           <a
             href="mailto:shelfdropai@gmail.com"
@@ -479,6 +553,10 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
           </a>
         </div>
       </footer>
+
+      {showLiveDemo && (
+        <LiveDemoModal onClose={() => setShowLiveDemo(false)} onStartAuth={onStartAuth} />
+      )}
     </div>
   );
 };
