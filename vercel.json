@@ -10,8 +10,52 @@
       "includeFiles": "backend/app/**"
     }
   },
+  "headers": [
+    {
+      "source": "/",
+      "headers": [
+        { "key": "Vary", "value": "Accept" }
+      ]
+    },
+    {
+      "source": "/(about|contact|privacy)",
+      "headers": [
+        { "key": "Vary", "value": "Accept" }
+      ]
+    },
+    {
+      "source": "/llms.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+      ]
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/",
+      "has": [
+        { "type": "header", "key": "accept", "value": ".*text/markdown.*" }
+      ],
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/(about|contact|privacy)",
+      "has": [
+        { "type": "header", "key": "accept", "value": ".*text/markdown.*" }
+      ],
+      "destination": "/api/index.py"
+    },
     { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/((?!api/|assets/|icon\\.svg|manifest\\.json|sw\\.js).*)", "destination": "/index.html" }
+    { "source": "/about", "destination": "/about.html" },
+    { "source": "/contact", "destination": "/contact.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/s/:slug", "destination": "/index.html" },
+    { "source": "/store/:scanId", "destination": "/index.html" },
+    { "source": "/p/:productId", "destination": "/index.html" },
+    {
+      "source": "/((?!api/|assets/|icon\\.svg|og-image\\.png|manifest\\.json|sw\\.js|robots\\.txt|sitemap\\.xml|llms\\.txt|about\\.html|contact\\.html|privacy\\.html|index\\.html).*)",
+      "destination": "/api/index.py"
+    }
   ]
 }

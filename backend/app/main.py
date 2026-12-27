@@ -1725,7 +1725,137 @@ def api_public_product(product_id: str):
     return {"product": product, "scan": pub_scan}
 
 
-# Serve built frontend bundle
+# --- AI Agent Markdown Negotiation & Real HTTP 404 Endpoints ---
+
+_AGENT_MARKDOWN_PAGES = {
+    "/": """# ShelfDrop AI — Snap a Retail Shelf, Sell Online in Seconds
+
+> Smartphone shelf-photo-to-catalog Vision AI for e-commerce sellers in the US, Thailand, and worldwide.
+
+- **URL:** https://shelfdropai.xyz/
+- **Support:** shelfdropai@gmail.com
+- **Languages:** English, Thai (ไทย), Hebrew (עברית)
+- **Agent Guide:** https://shelfdropai.xyz/llms.txt
+
+## What ShelfDrop AI Does
+1. **Vision AI Detection & OCR:** Separates individual products from any retail shelf or clothing photo, extracts shelf prices and brand labels, and generates clean white-background studio packshots for apparel.
+2. **Official Web Enrichment:** Matches each product via Google Lens visual search and web product search to assemble multi-angle galleries, descriptions, and apparel size/color variants.
+3. **Bulk ±% Margin Pricing & Multi-Currency:** Convert currencies (USD, THB, ILS, EUR, GBP) and apply a global markup percentage across every product at once.
+4. **1-Click Store Publishing & CSV Exports:** Publish directly via Shopify, WooCommerce, Shopee Open Platform v2, TikTok Shop Open API, or custom webhooks, export UTF-8 BOM CSVs for Amazon, eBay, Shopify, TikTok Shop, Shopee, and Lazada, or launch an instant hosted storefront at `/s/<your-slug>`.
+
+## Pricing
+- **Free Trial:** 15 free credits on sign-up (Gmail OTP or Google Sign-In).
+- **Credit Packs:** Starter (100), Growth (500), Scale (2,000) — pay only when exporting or publishing.
+
+## Links
+- [About](https://shelfdropai.xyz/about)
+- [Contact](https://shelfdropai.xyz/contact)
+- [Privacy Policy](https://shelfdropai.xyz/privacy)
+- [LLMs Guide](https://shelfdropai.xyz/llms.txt)
+- [Sitemap](https://shelfdropai.xyz/sitemap.xml)
+""",
+    "/about": """# About ShelfDrop AI
+
+ShelfDrop AI is a mobile-first Vision AI catalog studio for retail arbitrage sellers, apparel sourcers, and multi-channel e-commerce merchants.
+
+## Pipeline
+- **Input:** Smartphone photo of a retail shelf, wholesale rack, or clothing item.
+- **Processing:** Vision AI object detection + OCR price extraction + Google Lens visual matching + white-background studio cutout for apparel + 14-day shared enrichment cache.
+- **Output:** Enriched multi-photo listings with variants, bulk ±% pricing, direct API publishing (Shopify, WooCommerce, Shopee, TikTok Shop, Webhooks), ready CSV templates (Amazon, eBay, Shopify, TikTok Shop, Shopee, Lazada), or an instant hosted storefront (`/s/<slug>`).
+
+- Homepage: https://shelfdropai.xyz/
+- Contact: shelfdropai@gmail.com
+""",
+    "/contact": """# Contact ShelfDrop AI
+
+- **Support & Business Email:** shelfdropai@gmail.com
+- **Markets & Languages:** US & Thailand (English, Thai, Hebrew)
+- **Response Time:** Within 1 business day.
+
+For marketplace onboarding (Shopify, TikTok Shop, Shopee, Lazada, eBay, Amazon, WooCommerce) or account/privacy requests, email shelfdropai@gmail.com with your registered account email and target platform. Never send private API secrets over email.
+""",
+    "/privacy": """# Privacy Policy — ShelfDrop AI
+
+- **Effective Date:** December 2026
+- **Contact:** shelfdropai@gmail.com
+
+## Key Guarantees
+1. **Strict Multi-Tenant Isolation:** Every account's uploaded photos, scans, catalogs, store profiles, orders, and marketplace API tokens are isolated per account with Postgres Row-Level Security (RLS).
+2. **Purpose-Limited Processing:** Uploaded photos are processed via Vision AI and visual product search solely to generate your product listings.
+3. **User Control & Deletion:** Delete any scan or photo inside the dashboard at any time, or email shelfdropai@gmail.com with subject `Privacy Request` for full account deletion.
+""",
+}
+
+
+@app.get("/api/agent-page")
+def api_agent_page(path: str = Query("/")):
+    norm = "/" + path.strip("/") if path.strip("/") else "/"
+    md = _AGENT_MARKDOWN_PAGES.get(norm)
+    if not md:
+        return Response(
+            content=(
+                "# 404 — Page Not Found\n\n"
+                f"The requested path `{norm}` does not exist on ShelfDrop AI.\n\n"
+                "- Homepage: https://shelfdropai.xyz/\n"
+                "- AI Agent Guide: https://shelfdropai.xyz/llms.txt\n"
+                "- Sitemap: https://shelfdropai.xyz/sitemap.xml\n"
+            ),
+            status_code=404,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Vary": "Accept"},
+        )
+    return Response(
+        content=md,
+        status_code=200,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Vary": "Accept"},
+    )
+
+
+@app.get("/api/not-found")
+def api_not_found(request: Request, path: str = Query("")):
+    accept = (request.headers.get("accept") or "").lower()
+    display_path = "/" + path.lstrip("/") if path else str(request.url.path)
+    if "text/markdown" in accept:
+        body = (
+            "# 404 — Not Found\n\n"
+            f"The requested resource `{display_path}` does not exist on ShelfDrop AI.\n\n"
+            "## Helpful Resources\n"
+            "- Homepage: https://shelfdropai.xyz/\n"
+            "- About: https://shelfdropai.xyz/about\n"
+            "- Contact: https://shelfdropai.xyz/contact\n"
+            "- Privacy: https://shelfdropai.xyz/privacy\n"
+            "- Agent Guide: https://shelfdropai.xyz/llms.txt\n"
+            "- XML Sitemap: https://shelfdropai.xyz/sitemap.xml\n"
+        )
+        return Response(
+            content=body,
+            status_code=404,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Vary": "Accept"},
+        )
+    html = (
+        "<!doctype html><html lang='en'><head><meta charset='UTF-8'/>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
+        "<title>404 Not Found — ShelfDrop AI</title></head>"
+        "<body style='font-family:system-ui,sans-serif;background:#FAF9F6;color:#111315;"
+        "max-width:640px;margin:64px auto;padding:0 20px;line-height:1.6'>"
+        "<h1>404 — Page Not Found</h1>"
+        "<p>The page you requested does not exist on ShelfDrop AI.</p>"
+        "<p><a href='/' style='color:#C93D1D;font-weight:600'>Return to ShelfDrop AI</a> · "
+        "<a href='/llms.txt' style='color:#C93D1D'>llms.txt</a> · "
+        "<a href='/sitemap.xml' style='color:#C93D1D'>sitemap.xml</a></p>"
+        "</body></html>"
+    )
+    return Response(
+        content=html,
+        status_code=404,
+        media_type="text/html; charset=utf-8",
+        headers={"Vary": "Accept"},
+    )
+
+
+# Serve built frontend bundle (local dev) or handle Vercel edge rewrites (Markdown / 404)
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 if FRONTEND_DIST.exists():
     assets_dir = FRONTEND_DIST / "assets"
@@ -1733,10 +1863,39 @@ if FRONTEND_DIST.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
 
     @app.get("/{full_path:path}")
-    def serve_spa(full_path: str):
+    def serve_spa(full_path: str, request: Request):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API endpoint not found")
+        norm = "/" + full_path.strip("/") if full_path.strip("/") else "/"
+        if "text/markdown" in (request.headers.get("accept") or "").lower() and norm in _AGENT_MARKDOWN_PAGES:
+            return api_agent_page(path=norm)
         candidate = FRONTEND_DIST / full_path
         if full_path and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        if norm in ("/about", "/contact", "/privacy") and (FRONTEND_DIST / f"{norm.lstrip('/')}.html").is_file():
+            return FileResponse(FRONTEND_DIST / f"{norm.lstrip('/')}.html", headers={"Vary": "Accept"})
+        if norm in ("/", "/login") or norm.startswith(("/s/", "/store/", "/p/")):
+            return FileResponse(FRONTEND_DIST / "index.html", headers={"Vary": "Accept"})
+        return api_not_found(request, path=full_path)
+else:
+    @app.get("/")
+    def vercel_root_markdown(request: Request):
+        return api_agent_page(path="/")
+
+    @app.get("/about")
+    def vercel_about_markdown(request: Request):
+        return api_agent_page(path="/about")
+
+    @app.get("/contact")
+    def vercel_contact_markdown(request: Request):
+        return api_agent_page(path="/contact")
+
+    @app.get("/privacy")
+    def vercel_privacy_markdown(request: Request):
+        return api_agent_page(path="/privacy")
+
+    @app.get("/{full_path:path}")
+    def vercel_not_found_catchall(full_path: str, request: Request):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found")
+        return api_not_found(request, path=full_path)

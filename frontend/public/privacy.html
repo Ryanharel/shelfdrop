@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — ShelfDrop AI</title>
+    <meta
+      name="description"
+      content="ShelfDrop AI Privacy Policy: how we handle account authentication, uploaded shelf photos, strict multi-tenant data isolation, Row-Level Security, and marketplace API tokens."
+    />
+    <link rel="canonical" href="https://shelfdropai.xyz/privacy" />
+    <meta property="og:title" content="Privacy Policy — ShelfDrop AI" />
+    <meta property="og:description" content="How ShelfDrop AI protects user accounts, shelf photos, and marketplace credentials." />
+    <meta property="og:url" content="https://shelfdropai.xyz/privacy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://shelfdropai.xyz/og-image.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <style>
+      body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; background: #FAF9F6; color: #111315; margin: 0; line-height: 1.65; }
+      header, main, footer { max-width: 820px; margin: 0 auto; padding: 24px 20px; }
+      header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E6E3DC; }
+      a { color: #C93D1D; text-decoration: none; font-weight: 600; }
+      a:hover { text-decoration: underline; }
+      nav { display: flex; gap: 18px; font-size: 14px; }
+      h1 { font-size: 2rem; line-height: 1.2; margin-top: 12px; }
+      h2 { font-size: 1.3rem; margin-top: 28px; }
+      footer { border-top: 1px solid #E6E3DC; font-size: 14px; color: #52525B; margin-top: 32px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/" style="color:#111315;font-size:18px;font-weight:700;">ShelfDrop AI</a>
+      <nav>
+        <a href="/">App</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Privacy Policy</h1>
+      <p><strong>Effective Date:</strong> December 2026</p>
+      <p>
+        ShelfDrop AI respects your privacy and isolates every merchant's workspace by design. This policy explains what information we collect when you use <code>shelfdropai.xyz</code>, how it is processed to generate your product catalogs, and how you control or delete your data.
+      </p>
+
+      <h2>1. Data We Collect</h2>
+      <p>
+        When you sign in via one-time email verification (OTP) or Google Sign-In, we store your email address, display name, session token, and credit balance. When you upload shelf or product photos, we process those images through Vision AI and visual product search APIs solely to detect products, crop items, extract prices, and retrieve matching catalog information for your account.
+      </p>
+
+      <h2>2. Multi-Tenant Isolation & Security</h2>
+      <p>
+        Every user's scans, uploaded images, extracted product catalogs, store profiles, orders, and connected marketplace credentials (such as Shopify, WooCommerce, Shopee, or TikTok Shop tokens) are strictly scoped to that user's account ID. All production database tables enforce Postgres Row-Level Security (RLS), and marketplace OAuth tokens are never exposed to other accounts or public endpoints.
+      </p>
+
+      <h2>3. Retention & Deletion</h2>
+      <p>
+        You may delete any uploaded shelf photo or scan directly from your ShelfDrop AI dashboard at any time. Deleting a scan removes its associated product entries from your account. To request complete deletion of your account and associated records, email <a href="mailto:shelfdropai@gmail.com">shelfdropai@gmail.com</a>.
+      </p>
+    </main>
+    <footer>
+      <p>© 2026 ShelfDrop AI · <a href="/">Return to App</a> · <a href="/contact">Contact</a></p>
+    </footer>
+  </body>
+</html>
