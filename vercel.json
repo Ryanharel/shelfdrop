@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "fluid": true,
-  "buildCommand": "npm --prefix frontend install && npm --prefix frontend run build",
+  "buildCommand": "npm --prefix frontend install && npm --prefix frontend run build && node -e \"require('fs').renameSync('frontend/dist/index.html','frontend/dist/app.html')\"",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
@@ -46,15 +46,16 @@
       "destination": "/api/index.py"
     },
     { "source": "/api/(.*)", "destination": "/api/index.py" },
+    { "source": "/", "destination": "/app.html" },
     { "source": "/about", "destination": "/about.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
-    { "source": "/login", "destination": "/index.html" },
-    { "source": "/s/:slug", "destination": "/index.html" },
-    { "source": "/store/:scanId", "destination": "/index.html" },
-    { "source": "/p/:productId", "destination": "/index.html" },
+    { "source": "/login", "destination": "/app.html" },
+    { "source": "/s/:slug", "destination": "/app.html" },
+    { "source": "/store/:scanId", "destination": "/app.html" },
+    { "source": "/p/:productId", "destination": "/app.html" },
     {
-      "source": "/((?!api/|assets/|icon\\.svg|og-image\\.png|manifest\\.json|sw\\.js|robots\\.txt|sitemap\\.xml|llms\\.txt|about\\.html|contact\\.html|privacy\\.html|index\\.html).*)",
+      "source": "/((?!api/|assets/|icon\\.svg|og-image\\.png|manifest\\.json|sw\\.js|robots\\.txt|sitemap\\.xml|llms\\.txt|about\\.html|contact\\.html|privacy\\.html|app\\.html|index\\.html).*)",
       "destination": "/api/index.py"
     }
   ]

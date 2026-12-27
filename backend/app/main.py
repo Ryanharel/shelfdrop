@@ -1875,7 +1875,10 @@ if FRONTEND_DIST.exists():
         if norm in ("/about", "/contact", "/privacy") and (FRONTEND_DIST / f"{norm.lstrip('/')}.html").is_file():
             return FileResponse(FRONTEND_DIST / f"{norm.lstrip('/')}.html", headers={"Vary": "Accept"})
         if norm in ("/", "/login") or norm.startswith(("/s/", "/store/", "/p/")):
-            return FileResponse(FRONTEND_DIST / "index.html", headers={"Vary": "Accept"})
+            entry = FRONTEND_DIST / "app.html"
+            if not entry.is_file():
+                entry = FRONTEND_DIST / "index.html"
+            return FileResponse(entry, headers={"Vary": "Accept"})
         return api_not_found(request, path=full_path)
 else:
     @app.get("/")
