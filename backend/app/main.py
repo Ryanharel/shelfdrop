@@ -82,6 +82,7 @@ from .db import (
     update_seller_order_status,
     update_store_profile,
 )
+from .divider_batch import run_divider_batch_pipeline
 from .enricher import enrich_product_from_web, generate_social_caption
 from .exporter import (
     export_amazon_csv,
@@ -95,6 +96,7 @@ from .exporter import (
 from .models import (
     HandoffState,
     ListingPreset,
+    ProductItem,
     ProductUpdateRequest,
     SavedDescriptionTemplate,
     ScanPricingUpdateRequest,
@@ -1217,6 +1219,306 @@ async def api_upload_product_extra_photos(
     product.extra_photo_urls = product.extra_photo_urls[:8]
     save_user_scan(user["id"], scan)
     return product
+
+
+class RotatePhotoBody(BaseModel):
+    target: Literal["crop", "studio", "extra", "web"] = "crop"
+    image_url: Optional[str] = None
+    angle: int = 90  # clockwise degrees (90, 180, 270)
+
+
+class SplitPhotosBody(BaseModel):
+    photo_urls: List[str]
+    new_title: Optional[str] = None
+
+
+class ReorderProductsBody(BaseModel):
+    product_ids: List[str]
+
+
+class BatchEditProductsBody(BaseModel):
+    product_ids: List[str]
+    title_prefix: Optional[str] = None
+    title_suffix: Optional[str] = None
+    published: Optional[bool] = None
+    delete: bool = False
+    category: Optional[str] = None
+    condition: Optional[str] = None
+    bin_location: Optional[str] = None
+
+
+@app.post("/api/products/{product_id}/rotate-photo")
+def api_rotate_product_photo(
+    product_id: str,
+    body: RotatePhotoBody,
+    user: dict = Depends(require_user),
+):
+    """
+    Rotates a product photo clockwise (default 90°), uploads a fresh CDN file so marketplaces
+    never serve stale orientation, updates the product record, and returns it.
+    """
+    import io as _io
+    import httpx as _httpx
+    from PIL import Image as _Image, ImageOps as _ImageOps
+
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+
+    src_url = (body.image_url or "").strip()
+    if not src_url:
+        if body.target == "studio":
+            src_url = product.studio_crop_url
+        elif body.target == "web" and product.web_image_url:
+            src_url = product.web_image_url
+        else:
+            src_url = product.crop_url
+
+    img_bytes: Optional[bytes] = None
+    if src_url.startswith("http://") or src_url.startswith("https://"):
+        try:
+            r = _httpx.get(src_url, timeout=15.0, follow_redirects=True)
+            if r.status_code == 200:
+                img_bytes = r.content
+        except Exception:
+            pass
+    elif src_url.startswith("/api/media/crops/"):
+        p = CROPS_DIR / Path(src_url).name
+        if p.is_file():
+            img_bytes = p.read_bytes()
+
+    if not img_bytes:
+        raise HTTPException(status_code=404, detail="Source photo could not be fetched for rotation.")
+
+    angle = int(body.angle or 90) % 360
+    im = _ImageOps.exif_transpose(_Image.open(_io.BytesIO(img_bytes)))
+    has_alpha = im.mode in ("RGBA", "LA")
+    rotated = im.rotate(-angle, expand=True)
+    buf = _io.BytesIO()
+    if has_alpha and body.target == "studio":
+        rotated.save(buf, format="PNG")
+        ext, mime = "png", "image/png"
+    else:
+        rotated.convert("RGB").save(buf, format="JPEG", quality=90)
+        ext, mime = "jpg", "image/jpeg"
+
+    fname = f"{scan.id}_{product.id}_rot{angle}_{uuid.uuid4().hex[:5]}.{ext}"
+    new_url = upload_public_crop_bytes(fname, buf.getvalue(), mime)
+
+    if body.target == "studio" or src_url == product.studio_crop_url:
+        product.studio_crop_url = new_url
+    elif body.target == "crop" or src_url == product.crop_url:
+        product.crop_url = new_url
+    elif body.target == "web" or src_url == product.web_image_url:
+        product.web_image_url = new_url
+
+    product.extra_photo_urls = [new_url if u == src_url else u for u in (product.extra_photo_urls or [])]
+    product.web_image_candidates = [new_url if u == src_url else u for u in (product.web_image_candidates or [])]
+
+    save_user_scan(user["id"], scan)
+    return product
+
+
+@app.post("/api/products/{product_id}/split-photos")
+def api_split_product_photos(
+    product_id: str,
+    body: SplitPhotosBody,
+    user: dict = Depends(require_user),
+):
+    """
+    Moves selected gallery photos from a merged product into a brand-new separate product card
+    in the same scan (matching ShelfDrop's 'Move to new slot' workflow).
+    """
+    found = find_user_product(user["id"], product_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Product not found")
+    scan, product = found
+
+    move_urls = [u.strip() for u in (body.photo_urls or []) if u and u.strip()]
+    if not move_urls:
+        raise HTTPException(status_code=400, detail="Select at least one photo to split.")
+
+    # Remove moved URLs from source product's extra gallery / candidates
+    product.extra_photo_urls = [u for u in (product.extra_photo_urls or []) if u not in move_urls]
+    product.web_image_candidates = [u for u in (product.web_image_candidates or []) if u not in move_urls]
+    if product.web_image_url in move_urls:
+        product.web_image_url = product.web_image_candidates[0] if product.web_image_candidates else None
+
+    new_id = f"prod_{uuid.uuid4().hex[:10]}"
+    new_prod = ProductItem(
+        id=new_id,
+        scan_id=scan.id,
+        sku=f"{product.sku}-S{len(scan.products) + 1}",
+        title=(body.new_title or "").strip() or f"{product.title} (Split Item)",
+        brand=product.brand,
+        category=product.category,
+        condition=product.condition,
+        shipping_profile=product.shipping_profile,
+        source_store=product.source_store,
+        bin_location=product.bin_location,
+        shelf_price=product.shelf_price,
+        shelf_currency=product.shelf_currency,
+        sell_price=product.sell_price,
+        sell_currency=product.sell_currency,
+        facing_count=1,
+        shelf_row=product.shelf_row,
+        bbox=product.bbox,
+        all_bboxes=[product.bbox],
+        crop_url=move_urls[0],
+        studio_crop_url=move_urls[0],
+        selected_image_mode="crop",
+        extra_photo_urls=move_urls[1:],
+        web_image_candidates=move_urls[:],
+        description=product.description,
+        published=True,
+    )
+    new_prod.social_caption = generate_social_caption(new_prod)
+
+    # Insert right after the original product
+    insert_at = next((i + 1 for i, p in enumerate(scan.products) if p.id == product.id), len(scan.products))
+    scan.products.insert(insert_at, new_prod)
+    scan.product_count = len(scan.products)
+    save_user_scan(user["id"], scan)
+    return {"scan": scan, "new_product": new_prod, "source_product": product}
+
+
+@app.post("/api/scans/{scan_id}/reorder")
+def api_reorder_scan_products(
+    scan_id: str,
+    body: ReorderProductsBody,
+    user: dict = Depends(require_user),
+):
+    """Persists custom drag-and-drop card ordering (used for live-show #1/#2/#3 CSV exports)."""
+    order_map = {pid: idx for idx, pid in enumerate(body.product_ids or [])}
+    if scan_id == "master":
+        scans = list_user_scans(user["id"])
+        for sc in scans:
+            sc.products.sort(key=lambda p: order_map.get(p.id, 10**9))
+            save_user_scan(user["id"], sc)
+        profile = get_or_create_store_profile(user)
+        return build_unified_master_catalog(user["id"], scans, store_name=profile["store_name"])
+
+    scan = get_user_scan(user["id"], scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    scan.products.sort(key=lambda p: order_map.get(p.id, 10**9))
+    save_user_scan(user["id"], scan)
+    return scan
+
+
+@app.post("/api/scans/{scan_id}/batch-edit")
+def api_batch_edit_products(
+    scan_id: str,
+    body: BatchEditProductsBody,
+    user: dict = Depends(require_user),
+):
+    """
+    Bulk actions on selected products: add title prefix/suffix (max 150 chars),
+    publish/hide, update category/condition/bin, or delete selected items in 1 click.
+    """
+    target_ids = set(body.product_ids or [])
+    if not target_ids:
+        raise HTTPException(status_code=400, detail="No products selected.")
+
+    is_master = scan_id == "master"
+    target_scans = list_user_scans(user["id"]) if is_master else []
+    if not is_master:
+        sc = get_user_scan(user["id"], scan_id)
+        if not sc:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        target_scans = [sc]
+
+    affected = 0
+    pref = (body.title_prefix or "").strip()
+    suff = (body.title_suffix or "").strip()
+
+    for sc in target_scans:
+        changed = False
+        if body.delete:
+            before = len(sc.products)
+            sc.products = [p for p in sc.products if p.id not in target_ids]
+            diff = before - len(sc.products)
+            if diff > 0:
+                sc.product_count = len(sc.products)
+                affected += diff
+                changed = True
+        else:
+            for p in sc.products:
+                if p.id not in target_ids:
+                    continue
+                if pref and not p.title.startswith(pref):
+                    p.title = f"{pref} {p.title}"[:150]
+                if suff and not p.title.endswith(suff):
+                    joiner = "" if suff.startswith((" ", "-", "|", "(")) else " "
+                    max_base = max(1, 150 - len(joiner) - len(suff))
+                    p.title = f"{p.title[:max_base].rstrip()}{joiner}{suff}"
+                if body.published is not None:
+                    p.published = bool(body.published)
+                if body.category is not None and body.category.strip():
+                    p.category = body.category.strip()
+                if body.condition is not None and body.condition.strip():
+                    p.condition = body.condition.strip()
+                if body.bin_location is not None and body.bin_location.strip():
+                    p.bin_location = body.bin_location.strip()
+                affected += 1
+                changed = True
+        if changed:
+            save_user_scan(user["id"], sc)
+
+    if is_master:
+        profile = get_or_create_store_profile(user)
+        out_scan = build_unified_master_catalog(user["id"], target_scans, store_name=profile["store_name"])
+    else:
+        out_scan = target_scans[0]
+    return {"affected_count": affected, "scan": out_scan}
+
+
+@app.post("/api/scans/divider-batch")
+async def api_divider_batch_upload(
+    files: List[UploadFile] = File(...),
+    auto_enrich: bool = Form(True),
+    lang: str = Form("en"),
+    user: dict = Depends(require_user),
+):
+    """
+    Multi-Angle Divider Batch Mode:
+    Sellers shoot multiple angles per single item (front, back, tag, flaws) separated by blank
+    divider photos. AI drops dividers, groups each item's photos together, reads all angles, and
+    creates 1 enriched multi-photo listing per item.
+    """
+    if not files:
+        raise HTTPException(status_code=400, detail="Please upload at least 1 photo.")
+
+    raw_items: List[tuple[str, bytes]] = []
+    for f in files[:30]:
+        data = await f.read()
+        if data:
+            raw_items.append((f.filename or "photo.jpg", data))
+
+    if not raw_items:
+        raise HTTPException(status_code=400, detail="No valid photo bytes received.")
+
+    settings = load_user_settings(user["id"])
+    integ = load_user_integrations(user["id"])
+    try:
+        scan, dividers_removed = run_divider_batch_pipeline(
+            raw_files=raw_items,
+            settings=settings,
+            integrations=integ,
+            auto_enrich=auto_enrich,
+            lang=lang,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    scan.user_id = user["id"]
+    save_user_scan(user["id"], scan)
+    return {
+        "scan": scan,
+        "dividers_removed": dividers_removed,
+        "items_created": len(scan.products),
+    }
 
 
 @app.post("/api/products/{product_id}/studio-packshot")

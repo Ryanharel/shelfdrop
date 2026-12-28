@@ -1,25 +1,31 @@
 import React, { useRef, useState } from "react";
 import {
+  ArrowLeft,
   Camera,
   Check,
   Copy,
   ExternalLink,
   Globe,
   Loader2,
+  Maximize2,
   Plus,
+  RotateCw,
   Save,
+  Scissors,
   Search,
   Share2,
+  Trash2,
   X,
 } from "lucide-react";
 import { api } from "../api";
 import { useI18n, type Lang } from "../i18n";
-import type { ImageMode, ProductItem } from "../types";
+import type { ImageMode, ProductItem, ScanRecord } from "../types";
 
 interface Props {
   product: ProductItem;
   onClose: () => void;
   onUpdated: (updated: ProductItem) => void;
+  onScanSplit?: (scan: ScanRecord) => void;
   onOpenSharePage: (product: ProductItem) => void;
 }
 
@@ -148,6 +154,7 @@ export const ProductModal: React.FC<Props> = ({
   product,
   onClose,
   onUpdated,
+  onScanSplit,
   onOpenSharePage,
 }) => {
   const { lang, t } = useI18n();
@@ -189,8 +196,65 @@ export const ProductModal: React.FC<Props> = ({
 
   const [saving, setSaving] = useState(false);
   const [enriching, setEnriching] = useState(false);
+  const [rotating, setRotating] = useState(false);
+  const [splittingUrl, setSplittingUrl] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [currentProduct, setCurrentProduct] = useState<ProductItem>(product);
+
+  const handleRotateActivePhoto = async () => {
+    setRotating(true);
+    try {
+      const target = selectedMode === "studio" ? "studio" : selectedMode === "web" ? "web" : "crop";
+      const updated = await api.rotateProductPhoto(currentProduct.id, {
+        target,
+        image_url: previewUrl,
+        angle: 90,
+      });
+      setCurrentProduct(updated);
+      onUpdated(updated);
+      if (target === "web" && updated.web_image_url) {
+        setWebImg(updated.web_image_url);
+      }
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  const handleMoveGalleryToFront = async (imgUrl: string) => {
+    const rest = (currentProduct.extra_photo_urls || []).filter((u) => u !== imgUrl);
+    const nextExtra = [imgUrl, ...rest];
+    const updated = await api.updateProduct(currentProduct.id, {
+      extra_photo_urls: nextExtra,
+      web_image_url: imgUrl,
+      selected_image_mode: "web",
+    });
+    setCurrentProduct(updated);
+    setWebImg(imgUrl);
+    setSelectedMode("web");
+    onUpdated(updated);
+  };
+
+  const handleRemoveGalleryPhoto = async (imgUrl: string) => {
+    const nextExtra = (currentProduct.extra_photo_urls || []).filter((u) => u !== imgUrl);
+    const updated = await api.updateProduct(currentProduct.id, {
+      extra_photo_urls: nextExtra,
+    });
+    setCurrentProduct(updated);
+    onUpdated(updated);
+  };
+
+  const handleSplitPhotoToNewItem = async (imgUrl: string) => {
+    setSplittingUrl(imgUrl);
+    try {
+      const res = await api.splitProductPhotos(currentProduct.id, [imgUrl]);
+      setCurrentProduct(res.source_product);
+      onUpdated(res.source_product);
+      if (onScanSplit) onScanSplit(res.scan);
+    } finally {
+      setSplittingUrl(null);
+    }
+  };
 
   const toggleChip = (list: string[], setList: (v: string[]) => void, val: string) => {
     setList(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
@@ -297,12 +361,12 @@ export const ProductModal: React.FC<Props> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50">
+        <div className="px-5 py-4 border-b border-[#111315]/10 flex items-center justify-between gap-2 bg-[#FAF9F6]">
           <div className="min-w-0">
-            <div className="text-xs font-mono text-indigo-600 font-semibold">
-              {currentProduct.sku} • {c.rowLabel} {currentProduct.shelf_row}
+            <div className="text-xs font-mono-num text-[#78808A]">
+              {currentProduct.sku} · {c.rowLabel} {currentProduct.shelf_row}
             </div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+            <h2 className="text-base sm:text-lg font-semibold text-[#111315] truncate">
               {t.productProfileTitle}
             </h2>
           </div>
@@ -310,7 +374,7 @@ export const ProductModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => onOpenSharePage(currentProduct)}
-              className="min-h-[40px] text-xs font-bold px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5 transition"
+              className="min-h-[38px] text-xs font-medium px-3.5 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-[#111315] hover:bg-[#F3F2EE] flex items-center gap-1.5 transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{c.sharePage}</span>
@@ -318,7 +382,8 @@ export const ProductModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl hover:bg-slate-200/70 text-slate-500 transition"
+              aria-label="Close"
+              className="p-2 rounded-[10px] hover:bg-[#F3F2EE] text-[#4B525A] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -327,17 +392,42 @@ export const ProductModal: React.FC<Props> = ({
 
         {/* Body */}
         <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column: Photo Gallery & Web Search */}
+          {/* Left Column: Photo Gallery, Rotate, Lightbox & Web Search */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="aspect-square rounded-2xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center p-4 shadow-sm">
+            <div className="relative aspect-square rounded-[14px] border border-[#111315]/10 bg-white overflow-hidden flex items-center justify-center p-4">
               <img
                 src={previewUrl}
                 alt={title}
-                className="max-h-full max-w-full object-contain"
+                onClick={() => setLightboxUrl(previewUrl)}
+                className="max-h-full max-w-full object-contain cursor-zoom-in"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = currentProduct.studio_crop_url;
                 }}
               />
+              <div className="absolute bottom-2.5 end-2.5 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleRotateActivePhoto}
+                  disabled={rotating}
+                  title={lang === "he" ? "סובב 90°" : lang === "th" ? "หมุนภาพ 90°" : "Rotate 90°"}
+                  className="min-h-[34px] px-2.5 rounded-[8px] bg-white/95 border border-[#111315]/15 hover:bg-[#FAF9F6] text-[#111315] text-xs font-medium flex items-center gap-1 shadow-xs"
+                >
+                  {rotating ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RotateCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>90°</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxUrl(previewUrl)}
+                  aria-label="Zoom full size"
+                  className="min-h-[34px] px-2.5 rounded-[8px] bg-white/95 border border-[#111315]/15 hover:bg-[#FAF9F6] text-[#111315] text-xs font-medium flex items-center gap-1 shadow-xs"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* Mode Switcher */}
@@ -354,12 +444,12 @@ export const ProductModal: React.FC<Props> = ({
                   type="button"
                   disabled={opt.disabled}
                   onClick={() => setSelectedMode(opt.id)}
-                  className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-bold border transition ${
+                  className={`min-h-[40px] px-2 py-2 rounded-[10px] text-xs font-medium border transition-colors ${
                     selectedMode === opt.id
-                      ? "bg-indigo-600 border-indigo-600 text-white shadow-sm"
+                      ? "bg-[#111315] border-[#111315] text-white"
                       : opt.disabled
-                      ? "bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed"
-                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                      ? "bg-[#FAF9F6] border-[#111315]/10 text-[#78808A] cursor-not-allowed"
+                      : "bg-white border-[#111315]/15 text-[#111315] hover:bg-[#FAF9F6]"
                   }`}
                 >
                   {opt.label}
@@ -367,14 +457,14 @@ export const ProductModal: React.FC<Props> = ({
               ))}
             </div>
 
-            {/* Official Web + Seller Extra Angle Photo Gallery */}
+            {/* Official Web + Seller Extra Angle Photo Gallery (with Cover Reorder, Delete & Split) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-semibold text-[#111315]">{c.pickPhotoTitle}</div>
                 <input
                   ref={extraPhotoInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.heic,.heif"
                   multiple
                   className="hidden"
                   onChange={(e) => {
@@ -403,32 +493,78 @@ export const ProductModal: React.FC<Props> = ({
                 </button>
               </div>
               {galleryCandidates.length > 0 && (
-                <div className="grid grid-cols-4 gap-2">
-                  {galleryCandidates.map((imgUrl, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setWebImg(imgUrl);
-                        setSelectedMode("web");
-                      }}
-                      className={`aspect-square rounded-[10px] border bg-white p-1 overflow-hidden transition-colors ${
-                        selectedMode === "web" && webImg === imgUrl
-                          ? "border-[#111315] ring-1 ring-[#111315]"
-                          : "border-[#111315]/15 hover:border-[#111315]/40"
-                      }`}
-                    >
-                      <img src={imgUrl} alt="" className="w-full h-full object-contain" />
-                    </button>
-                  ))}
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {galleryCandidates.map((imgUrl, idx) => {
+                    const isExtra = (currentProduct.extra_photo_urls || []).includes(imgUrl);
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-[10px] border bg-white p-1 space-y-1 transition-colors ${
+                          selectedMode === "web" && webImg === imgUrl
+                            ? "border-[#111315] ring-1 ring-[#111315]"
+                            : "border-[#111315]/15"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWebImg(imgUrl);
+                            setSelectedMode("web");
+                          }}
+                          className="w-full aspect-square overflow-hidden block"
+                        >
+                          <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                        </button>
+                        <div className="flex items-center justify-between gap-0.5 pt-0.5 border-t border-[#111315]/10">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveGalleryToFront(imgUrl)}
+                            title={lang === "he" ? "קבע כתמונה ראשית" : lang === "th" ? "ตั้งเป็นภาพหลัก" : "Set as cover #1"}
+                            className="p-1 rounded hover:bg-[#F3F2EE] text-[#4B525A]"
+                          >
+                            <ArrowLeft className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSplitPhotoToNewItem(imgUrl)}
+                            disabled={splittingUrl === imgUrl}
+                            title={
+                              lang === "he"
+                                ? "פצל תמונה זו למוצר חדש נפרד"
+                                : lang === "th"
+                                ? "แยกภาพนี้เป็นสินค้าชิ้นใหม่"
+                                : "Split into new item"
+                            }
+                            className="p-1 rounded hover:bg-[#F3F2EE] text-[#C93D1D]"
+                          >
+                            {splittingUrl === imgUrl ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Scissors className="w-3 h-3" />
+                            )}
+                          </button>
+                          {isExtra && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveGalleryPhoto(imgUrl)}
+                              title="Remove photo"
+                              className="p-1 rounded hover:bg-rose-50 text-[#78808A] hover:text-[#B91C1C]"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             {/* Re-Search Web Box */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-              <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Globe className="w-4 h-4 text-indigo-600" />
+            <div className="p-3.5 rounded-[12px] bg-[#FAF9F6] border border-[#111315]/10 space-y-2.5">
+              <div className="text-xs font-semibold text-[#111315] flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[#4B525A]" />
                 {c.searchTitle}
               </div>
               <div className="flex gap-2">
@@ -437,14 +573,14 @@ export const ProductModal: React.FC<Props> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={c.searchPlaceholder}
-                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs"
+                  className="flex-1 px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-xs"
                   dir="ltr"
                 />
                 <button
                   type="button"
                   onClick={handleCustomEnrich}
                   disabled={enriching}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
+                  className="min-h-[40px] px-4 py-2 rounded-[10px] bg-[#111315] hover:bg-[#26292E] text-white text-xs font-medium flex items-center gap-1.5 shrink-0"
                 >
                   {enriching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                   {c.searchBtn}
@@ -831,11 +967,11 @@ export const ProductModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+        <div className="px-5 py-4 border-t border-[#111315]/10 bg-[#FAF9F6] flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700"
+            className="min-h-[42px] px-5 py-2 rounded-[10px] border border-[#111315]/15 bg-white text-sm font-medium text-[#111315] hover:bg-[#F3F2EE]"
           >
             {c.cancel}
           </button>
@@ -843,13 +979,35 @@ export const ProductModal: React.FC<Props> = ({
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold flex items-center gap-2 shadow-sm"
+            className="min-h-[42px] px-6 py-2 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-sm font-medium flex items-center gap-2 transition-colors"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             {c.save}
           </button>
         </div>
       </div>
+
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-[60] bg-[#111315]/90 flex items-center justify-center p-4 cursor-zoom-out"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl(null)}
+            aria-label="Close zoom"
+            className="absolute top-4 end-4 p-2.5 rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt={title}
+            className="max-w-[92vw] max-h-[88vh] object-contain rounded-[12px] bg-white p-2"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 };

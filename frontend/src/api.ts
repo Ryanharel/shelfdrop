@@ -314,6 +314,70 @@ export const api = {
       method: "POST",
     }),
 
+  rotateProductPhoto: (
+    productId: string,
+    payload: { target: "crop" | "studio" | "extra" | "web"; image_url?: string; angle?: number }
+  ) =>
+    req<ProductItem>(`/api/products/${productId}/rotate-photo`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  splitProductPhotos: (productId: string, photo_urls: string[], new_title?: string) =>
+    req<{ scan: ScanRecord; new_product: ProductItem; source_product: ProductItem }>(
+      `/api/products/${productId}/split-photos`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photo_urls, new_title: new_title || null }),
+      }
+    ),
+
+  reorderScanProducts: (scanId: string, product_ids: string[]) =>
+    req<ScanRecord>(`/api/scans/${scanId}/reorder`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ product_ids }),
+    }),
+
+  batchEditProducts: (
+    scanId: string,
+    payload: {
+      product_ids: string[];
+      title_prefix?: string | null;
+      title_suffix?: string | null;
+      published?: boolean | null;
+      delete?: boolean;
+      category?: string | null;
+      condition?: string | null;
+      bin_location?: string | null;
+    }
+  ) =>
+    req<{ affected_count: number; scan: ScanRecord }>(`/api/scans/${scanId}/batch-edit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  uploadDividerBatch: async (files: File[], autoEnrich = true, lang = "en", alreadyPrepared = false) => {
+    const fd = new FormData();
+    const list = files.slice(0, 30);
+    for (const f of list) {
+      const ready = alreadyPrepared ? f : (await prepareImageForUpload(f)).file;
+      fd.append("files", ready);
+    }
+    fd.append("auto_enrich", String(autoEnrich));
+    fd.append("lang", lang);
+    return req<{ scan: ScanRecord; dividers_removed: number; items_created: number }>(
+      "/api/scans/divider-batch",
+      {
+        method: "POST",
+        body: fd,
+      }
+    );
+  },
+
   exportUrl: (scanId: string, fmt: "shopify" | "woocommerce" | "excel") =>
     `/api/scans/${scanId}/export/${fmt}`,
 

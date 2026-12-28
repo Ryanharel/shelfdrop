@@ -1,11 +1,15 @@
 import React from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Edit3,
   ExternalLink,
   Globe,
+  GripVertical,
   Layers,
   Loader2,
+  Maximize2,
   Search,
   Trash2,
   TrendingUp,
@@ -19,9 +23,17 @@ interface Props {
   product: ProductItem;
   index: number;
   isHighlighted: boolean;
+  isSelected?: boolean;
   isEnriching: boolean;
   isGeneratingStudio?: boolean;
   onHover: (id: string | null) => void;
+  onToggleSelect?: (id: string) => void;
+  onZoomImage?: (url: string, title: string) => void;
+  onDragStartCard?: (id: string) => void;
+  onDropCard?: (targetId: string) => void;
+  onMoveOrder?: (id: string, dir: -1 | 1) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   onEdit: (product: ProductItem) => void;
   onEnrich: (product: ProductItem) => void;
   onGenerateStudio?: (product: ProductItem) => void;
@@ -75,9 +87,17 @@ export const ProductCard: React.FC<Props> = ({
   product,
   index,
   isHighlighted,
+  isSelected = false,
   isEnriching,
   isGeneratingStudio = false,
   onHover,
+  onToggleSelect,
+  onZoomImage,
+  onDragStartCard,
+  onDropCard,
+  onMoveOrder,
+  canMoveUp = false,
+  canMoveDown = false,
   onEdit,
   onEnrich,
   onGenerateStudio,
@@ -104,14 +124,102 @@ export const ProductCard: React.FC<Props> = ({
 
   return (
     <div
+      draggable={Boolean(onDragStartCard)}
+      onDragStart={(e) => {
+        if (!onDragStartCard) return;
+        e.dataTransfer.effectAllowed = "move";
+        onDragStartCard(product.id);
+      }}
+      onDragOver={(e) => {
+        if (!onDropCard) return;
+        e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!onDropCard) return;
+        e.preventDefault();
+        onDropCard(product.id);
+      }}
       onMouseEnter={() => onHover(product.id)}
       onMouseLeave={() => onHover(null)}
       className={`group bg-white rounded-[14px] border transition-colors flex flex-col overflow-hidden ${
-        isHighlighted
+        isSelected
+          ? "border-[#111315] ring-2 ring-[#111315]/20"
+          : isHighlighted
           ? "border-[#C93D1D] ring-1 ring-[#C93D1D]/25"
           : "border-[#111315]/10 hover:border-[#111315]/25"
       } ${!product.published ? "opacity-55" : ""}`}
     >
+      {/* Top Select / Queue Order / Drag Strip */}
+      <div className="px-3 py-2 bg-[#FAF9F6] border-b border-[#111315]/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {onToggleSelect && (
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => onToggleSelect(product.id)}
+              aria-label={`Select ${product.title}`}
+              className="w-4 h-4 rounded accent-[#111315] cursor-pointer"
+            />
+          )}
+          <span
+            className={`inline-flex items-center gap-1 text-xs font-mono-num font-semibold text-[#111315] ${
+              onDragStartCard ? "cursor-grab active:cursor-grabbing" : ""
+            }`}
+            title="Drag card to reorder"
+          >
+            {onDragStartCard && <GripVertical className="w-3.5 h-3.5 text-[#78808A]" />}
+            #{index + 1}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {onMoveOrder && (
+            <>
+              <button
+                type="button"
+                disabled={!canMoveUp}
+                onClick={() => onMoveOrder(product.id, -1)}
+                aria-label="Move earlier"
+                className="p-1 rounded-[6px] text-[#4B525A] hover:bg-[#F3F2EE] disabled:opacity-30"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!canMoveDown}
+                onClick={() => onMoveOrder(product.id, 1)}
+                aria-label="Move later"
+                className="p-1 rounded-[6px] text-[#4B525A] hover:bg-[#F3F2EE] disabled:opacity-30"
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {onZoomImage && (
+            <button
+              type="button"
+              onClick={() => onZoomImage(activeImg, product.title)}
+              aria-label="Zoom photo"
+              className="p-1 rounded-[6px] text-[#4B525A] hover:bg-[#F3F2EE]"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onTogglePublish(product)}
+            className={`px-2 py-0.5 rounded-[7px] text-[11px] font-medium flex items-center gap-1 border transition-colors ${
+              product.published
+                ? "bg-white border-[#111315]/15 text-[#15803D] hover:bg-[#FAF9F6]"
+                : "bg-[#F3F2EE] border-[#111315]/10 text-[#78808A]"
+            }`}
+          >
+            <CheckCircle2 className="w-3 h-3" strokeWidth={1.75} />
+            <span>{product.published ? c.activeLbl : c.hiddenLbl}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Clean, unobstructed editorial product photo */}
       <div className="relative aspect-square bg-white p-3 overflow-hidden border-b border-[#111315]/10">
         <img
@@ -129,16 +237,12 @@ export const ProductCard: React.FC<Props> = ({
             <span className="px-2 py-1 rounded-[8px] text-[11px] font-medium bg-[#15803D] text-white flex items-center gap-1">
               <Globe className="w-3 h-3" strokeWidth={1.75} />
               {product.enrichment_source?.includes("Google Lens")
-                ? lang === "he"
-                  ? "Google Lens"
-                  : lang === "th"
-                  ? "Google Lens"
-                  : "Google Lens"
+                ? "Google Lens"
                 : c.verifiedWeb}
             </span>
           ) : (
-            <span className="px-2 py-1 rounded-[8px] text-[11px] font-mono-num font-medium bg-[#111315]/85 text-white">
-              #{index + 1} · {c.studioBadge}
+            <span className="px-2 py-1 rounded-[8px] text-[11px] font-medium bg-[#111315]/85 text-white">
+              {c.studioBadge}
             </span>
           )}
           {product.facing_count > 1 && (
@@ -147,19 +251,6 @@ export const ProductCard: React.FC<Props> = ({
             </span>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={() => onTogglePublish(product)}
-          className={`absolute top-2.5 end-2.5 px-2.5 py-1 rounded-[8px] text-[11px] font-medium flex items-center gap-1 border transition-colors ${
-            product.published
-              ? "bg-white/95 border-[#111315]/15 text-[#15803D] hover:bg-[#FAF9F6]"
-              : "bg-[#F3F2EE] border-[#111315]/10 text-[#78808A]"
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-          <span>{product.published ? c.activeLbl : c.hiddenLbl}</span>
-        </button>
       </div>
 
       {/* Clickable Multi-Photo Strip (official web photos + studio shot) */}

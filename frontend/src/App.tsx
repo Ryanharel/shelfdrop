@@ -26,6 +26,7 @@ import {
   TrendingDown,
   Upload,
   User,
+  X,
 } from "lucide-react";
 import { ApiError, api, type ExportCsvFormat } from "./api";
 import { BillingModal } from "./components/BillingModal";
@@ -356,6 +357,13 @@ export default function App() {
   const [interruptedPhotos, setInterruptedPhotos] = useState<QueuedPhotoItem[]>([]);
   const [handoffState, setHandoffState] = useState<HandoffState | null>(null);
   const [savingHandoff, setSavingHandoff] = useState(false);
+  const [uploadMode, setUploadMode] = useState<"shelf" | "divider">("shelf");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkSuffix, setBulkSuffix] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; title: string } | null>(null);
+  const [failedFiles, setFailedFiles] = useState<string[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -548,6 +556,51 @@ export default function App() {
 
     await persistBatchQueue(preparedQueue);
     setInterruptedPhotos([]);
+    setFailedFiles([]);
+
+    // Mode B: Multi-Angle Divider Batch Mode (blank divider photos separate individual multi-angle items)
+    if (uploadMode === "divider") {
+      try {
+        setScanStageText(
+          lang === "he"
+            ? `ממיין ${preparedQueue.length} תמונות לפי מפרידים וקורא זוויות מרובות...`
+            : lang === "th"
+            ? `กำลังแยกกลุ่ม ${preparedQueue.length} รูปตามภาพคั่นและอ่านหลายมุม...`
+            : `Sorting ${preparedQueue.length} photos by dividers & reading multi-angle items...`
+        );
+        const res = await api.uploadDividerBatch(
+          preparedQueue.map((q) => q.file),
+          true,
+          lang,
+          true
+        );
+        await clearBatchQueue();
+        await refreshScanList();
+        setActiveScan(res.scan);
+        setIsMasterCatalog(false);
+        syncPricingDrafts(res.scan);
+        setSelectedIds([]);
+        setView("workspace");
+        setStatusBanner({
+          kind: "ok",
+          text:
+            lang === "he"
+              ? `נוצרו ${res.items_created} מוצרים מרובי-זוויות (${res.dividers_removed} תמונות מפריד הוסרו אוטומטית).`
+              : lang === "th"
+              ? `สร้างสินค้าหลายมุมแล้ว ${res.items_created} รายการ (ลบภาพคั่นออก ${res.dividers_removed} รูป)`
+              : `Created ${res.items_created} multi-angle items (${res.dividers_removed} divider photos removed automatically).`,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Divider batch failed";
+        setStatusBanner({ kind: "err", text: msg });
+      } finally {
+        await releaseScreenWakeLock();
+        setScanning(false);
+        setScanStageText("");
+        setTimeout(() => setBatchJobs([]), 2000);
+      }
+      return;
+    }
 
     setScanStageText(
       preparedQueue.length > 1
@@ -608,6 +661,8 @@ export default function App() {
       await refreshScanList();
       if (errors.length === 0) {
         await clearBatchQueue();
+      } else {
+        setFailedFiles(errors);
       }
       if (preparedQueue.length > 1 && completedCount > 0) {
         const master = await api.getMasterCatalog();
@@ -634,6 +689,100 @@ export default function App() {
       setScanning(false);
       setScanStageText("");
       setTimeout(() => setBatchJobs([]), 2500);
+    }
+  };
+
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleReorderProducts = async (orderedIds: string[]) => {
+    if (!activeScan) return;
+    const idMap = new Map(activeScan.products.map((p) => [p.id, p]));
+    const nextProducts = orderedIds
+      .map((id) => idMap.get(id))
+      .filter((p): p is ProductItem => Boolean(p));
+    for (const p of activeScan.products) {
+      if (!orderedIds.includes(p.id)) nextProducts.push(p);
+    }
+    setActiveScan({ ...activeScan, products: nextProducts });
+    try {
+      const saved = await api.reorderScanProducts(
+        isMasterCatalog ? "master" : activeScan.id,
+        nextProducts.map((p) => p.id)
+      );
+      setActiveScan(saved);
+    } catch {
+      // Keep optimistic state; server will sync on next action
+    }
+  };
+
+  const handleDropCard = (targetId: string) => {
+    if (!activeScan || !draggedId || draggedId === targetId) {
+      setDraggedId(null);
+      return;
+    }
+    const ids = activeScan.products.map((p) => p.id);
+    const fromIdx = ids.indexOf(draggedId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx < 0 || toIdx < 0) {
+      setDraggedId(null);
+      return;
+    }
+    const next = [...ids];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setDraggedId(null);
+    handleReorderProducts(next);
+  };
+
+  const handleMoveCardStep = (id: string, dir: -1 | 1) => {
+    if (!activeScan) return;
+    const ids = activeScan.products.map((p) => p.id);
+    const idx = ids.indexOf(id);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= ids.length) return;
+    const next = [...ids];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    handleReorderProducts(next);
+  };
+
+  const handleBatchEdit = async (opts: {
+    title_suffix?: string;
+    published?: boolean;
+    delete?: boolean;
+  }) => {
+    if (!activeScan || selectedIds.length === 0) return;
+    if (opts.delete) {
+      const ok = window.confirm(
+        lang === "he"
+          ? `למחוק ${selectedIds.length} מוצרים נבחרים?`
+          : lang === "th"
+          ? `ลบสินค้าที่เลือก ${selectedIds.length} รายการใช่ไหม?`
+          : `Delete ${selectedIds.length} selected items?`
+      );
+      if (!ok) return;
+    }
+    setBatchBusy(true);
+    try {
+      const res = await api.batchEditProducts(isMasterCatalog ? "master" : activeScan.id, {
+        product_ids: selectedIds,
+        ...opts,
+      });
+      setActiveScan(res.scan);
+      if (opts.delete) setSelectedIds([]);
+      if (opts.title_suffix) setBulkSuffix("");
+      setStatusBanner({
+        kind: "ok",
+        text:
+          lang === "he"
+            ? `עודכנו ${res.affected_count} מוצרים נבחרים.`
+            : lang === "th"
+            ? `อัปเดตสินค้าที่เลือกแล้ว ${res.affected_count} รายการ`
+            : `Updated ${res.affected_count} selected items.`,
+      });
+    } finally {
+      setBatchBusy(false);
     }
   };
 
@@ -1344,9 +1493,22 @@ export default function App() {
               {statusBanner.kind === "ok" && <CheckCircle2 className="w-4 h-4 shrink-0" />}
               <span>{statusBanner.text}</span>
             </div>
-            <button onClick={() => setStatusBanner(null)} className="underline shrink-0">
-              {ux.close}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {failedFiles.length > 0 && statusBanner.kind === "err" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(failedFiles.join("\n")).catch(() => {});
+                  }}
+                  className="px-2.5 py-1 rounded-[8px] bg-white border border-rose-200 text-xs font-medium text-rose-800 hover:bg-rose-100"
+                >
+                  {lang === "he" ? "העתק רשימת כשלים" : lang === "th" ? "คัดลอกรายการที่พลาด" : "Copy failed list"}
+                </button>
+              )}
+              <button onClick={() => setStatusBanner(null)} className="underline shrink-0">
+                {ux.close}
+              </button>
+            </div>
           </div>
         )}
 
@@ -1390,7 +1552,7 @@ export default function App() {
         {/* Quick launcher bar: Clean Private Camera/Upload + Personal Scans Only (No test sample clutter!) */}
         {view === "workspace" && (
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Mobile Camera + Upload Card */}
+            {/* Mobile Camera + Upload Card with Shelf vs Multi-Angle Divider Mode Switcher */}
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -1399,36 +1561,89 @@ export default function App() {
                   handleUploadFiles(e.dataTransfer.files);
                 }
               }}
-              className="lg:col-span-7 bg-white rounded-[14px] border border-dashed border-[#111315]/25 hover:border-[#111315]/50 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors"
+              className="lg:col-span-7 bg-white rounded-[14px] border border-dashed border-[#111315]/25 hover:border-[#111315]/50 p-4 sm:p-5 space-y-3.5 transition-colors"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-[10px] bg-[#F3F2EE] text-[#111315] flex items-center justify-center shrink-0">
-                  <Camera className="w-5 h-5" strokeWidth={1.75} />
-                </div>
-                <div>
-                  <div className="font-semibold text-sm text-[#111315]">{t.dropTitle}</div>
-                  <div className="text-xs text-[#4B525A] mt-0.5">{t.dropSub}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex bg-[#F3F2EE] p-1 rounded-[10px] border border-[#111315]/10">
+                  <button
+                    type="button"
+                    onClick={() => setUploadMode("shelf")}
+                    className={`px-3 py-1 rounded-[7px] text-xs font-medium transition-colors ${
+                      uploadMode === "shelf"
+                        ? "bg-[#111315] text-white"
+                        : "text-[#4B525A] hover:text-[#111315]"
+                    }`}
+                  >
+                    {lang === "he"
+                      ? "סריקת מדף (מוצרים רבים בצילום)"
+                      : lang === "th"
+                      ? "โหมดชั้นวาง (หลายชิ้นในรูปเดียว)"
+                      : "Shelf Mode (many items / photo)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUploadMode("divider")}
+                    className={`px-3 py-1 rounded-[7px] text-xs font-medium transition-colors ${
+                      uploadMode === "divider"
+                        ? "bg-[#111315] text-white"
+                        : "text-[#4B525A] hover:text-[#111315]"
+                    }`}
+                  >
+                    {lang === "he"
+                      ? "רב-זוויות + תמונת מפריד (בגדים/פריטים)"
+                      : lang === "th"
+                      ? "โหมดหลายมุม + ภาพคั่น (เสื้อผ้า/ชิ้นเดี่ยว)"
+                      : "Multi-Angle + Dividers (apparel/items)"}
+                  </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
-                <button
-                  type="button"
-                  disabled={scanning}
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="min-h-[46px] px-4 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Smartphone className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  {t.btnOpenCam}
-                </button>
-                <button
-                  type="button"
-                  disabled={scanning}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[46px] px-4 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Upload className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  {t.btnPickFile}
-                </button>
+
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-[10px] bg-[#F3F2EE] text-[#111315] flex items-center justify-center shrink-0">
+                    <Camera className="w-5 h-5" strokeWidth={1.75} />
+                  </div>
+                  <div>
+                    <div className="font-semibold text-sm text-[#111315]">
+                      {uploadMode === "divider"
+                        ? lang === "he"
+                          ? "העלה אצווה עם תמונת שולחן ריקה בין פריט לפריט"
+                          : lang === "th"
+                          ? "อัปโหลดหลายรูปโดยถ่ายภาพพื้นว่างคั่นระหว่างแต่ละชิ้น"
+                          : "Drop multi-angle batch with a blank divider photo between items"
+                        : t.dropTitle}
+                    </div>
+                    <div className="text-xs text-[#4B525A] mt-0.5">
+                      {uploadMode === "divider"
+                        ? lang === "he"
+                          ? "ה-AI מוחק את המפרידים, מקבץ את הזוויות לכל פריט ויוצר כרטיס מוצר אחד לכל פריט."
+                          : lang === "th"
+                          ? "AI จะลบภาพคั่นอัตโนมัติและรวมมุมถ่ายของแต่ละชิ้นเป็นการ์ดเดียว"
+                          : "AI drops blank dividers, groups each item's angles, and reads tags + flaws automatically."
+                        : t.dropSub}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    disabled={scanning}
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="min-h-[46px] px-4 rounded-[10px] bg-[#C93D1D] hover:bg-[#AD3216] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Smartphone className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    {t.btnOpenCam}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={scanning}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[46px] px-4 rounded-[10px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-[#111315] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Upload className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    {t.btnPickFile}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2128,48 +2343,134 @@ export default function App() {
               )}
 
               <div className={isMasterCatalog ? "xl:col-span-12 space-y-4" : "xl:col-span-7 space-y-4"}>
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap items-center gap-2.5">
-                  <div className="relative flex-1 min-w-[180px]">
-                    <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder={t.searchPlaceholder}
-                      className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
+                <div className="bg-white rounded-[14px] border border-[#111315]/10 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search className="w-4 h-4 text-[#78808A] absolute start-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder={t.searchPlaceholder}
+                        className="w-full ps-9 pe-3 py-2 rounded-[10px] border border-[#111315]/15 text-xs focus:outline-none focus:border-[#111315]"
+                      />
+                    </div>
+
+                    <select
+                      value={rowFilter}
+                      onChange={(e) =>
+                        setRowFilter(e.target.value === "all" ? "all" : Number(e.target.value))
+                      }
+                      className="px-3 py-2 rounded-[10px] border border-[#111315]/15 text-xs font-medium text-[#111315] bg-white"
+                    >
+                      <option value="all">{t.allRows} ({activeScan.products.length})</option>
+                      {rowsAvailable.map((r) => (
+                        <option key={r} value={r}>
+                          {t.rowLabel} {r}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={catFilter}
+                      onChange={(e) => setCatFilter(e.target.value)}
+                      className="px-3 py-2 rounded-[10px] border border-[#111315]/15 text-xs font-medium text-[#111315] bg-white"
+                    >
+                      {categoriesAvailable.map((c) => (
+                        <option key={c} value={c}>
+                          {c === "__ALL__" ? t.allCats : c}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedIds(
+                          selectedIds.length === filteredProducts.length
+                            ? []
+                            : filteredProducts.map((p) => p.id)
+                        )
+                      }
+                      className="px-3 py-2 rounded-[10px] border border-[#111315]/15 bg-[#FAF9F6] hover:bg-[#F3F2EE] text-xs font-medium text-[#111315]"
+                    >
+                      {selectedIds.length === filteredProducts.length && filteredProducts.length > 0
+                        ? lang === "he"
+                          ? "בטל בחירה"
+                          : lang === "th"
+                          ? "ยกเลิกเลือก"
+                          : "Clear selection"
+                        : lang === "he"
+                        ? `בחר הכל (${filteredProducts.length})`
+                        : lang === "th"
+                        ? `เลือกทั้งหมด (${filteredProducts.length})`
+                        : `Select all (${filteredProducts.length})`}
+                    </button>
                   </div>
 
-                  <select
-                    value={rowFilter}
-                    onChange={(e) =>
-                      setRowFilter(e.target.value === "all" ? "all" : Number(e.target.value))
-                    }
-                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
-                  >
-                    <option value="all">{t.allRows} ({activeScan.products.length})</option>
-                    {rowsAvailable.map((r) => (
-                      <option key={r} value={r}>
-                        {t.rowLabel} {r}
-                      </option>
-                    ))}
-                  </select>
+                  {/* Multi-Select Batch Action Bar (Title Suffix, Publish/Hide, Bulk Delete) */}
+                  {selectedIds.length > 0 && (
+                    <div className="pt-2.5 border-t border-[#111315]/10 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-mono-num font-semibold text-[#111315] px-2 py-1 rounded-[8px] bg-[#F3F2EE]">
+                        {selectedIds.length}{" "}
+                        {lang === "he" ? "נבחרו" : lang === "th" ? "รายการที่เลือก" : "selected"}
+                      </span>
 
-                  <select
-                    value={catFilter}
-                    onChange={(e) => setCatFilter(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
-                  >
-                    {categoriesAvailable.map((c) => (
-                      <option key={c} value={c}>
-                        {c === "__ALL__" ? t.allCats : c}
-                      </option>
-                    ))}
-                  </select>
+                      <input
+                        type="text"
+                        value={bulkSuffix}
+                        onChange={(e) => setBulkSuffix(e.target.value)}
+                        placeholder={
+                          lang === "he"
+                            ? "סיומת לכותרת (למשל - Brand New)"
+                            : lang === "th"
+                            ? "เพิ่มข้อความท้ายชื่อ (เช่น - ของแท้)"
+                            : "Title suffix (e.g. - Brand New)"
+                        }
+                        className="flex-1 min-w-[160px] px-3 py-1.5 rounded-[8px] border border-[#111315]/15 text-xs bg-[#FAF9F6]"
+                      />
+
+                      <button
+                        type="button"
+                        disabled={batchBusy || !bulkSuffix.trim()}
+                        onClick={() => handleBatchEdit({ title_suffix: bulkSuffix })}
+                        className="px-3 py-1.5 rounded-[8px] bg-[#111315] hover:bg-[#26292E] text-white text-xs font-medium disabled:opacity-40"
+                      >
+                        {lang === "he" ? "הוסף לכותרות" : lang === "th" ? "เพิ่มท้ายชื่อ" : "Add suffix"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={batchBusy}
+                        onClick={() => handleBatchEdit({ published: true })}
+                        className="px-2.5 py-1.5 rounded-[8px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-xs font-medium text-[#15803D]"
+                      >
+                        {lang === "he" ? "הצג" : lang === "th" ? "เปิดขาย" : "Publish"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={batchBusy}
+                        onClick={() => handleBatchEdit({ published: false })}
+                        className="px-2.5 py-1.5 rounded-[8px] border border-[#111315]/15 bg-white hover:bg-[#FAF9F6] text-xs font-medium text-[#4B525A]"
+                      >
+                        {lang === "he" ? "הסתר" : lang === "th" ? "ซ่อน" : "Hide"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={batchBusy}
+                        onClick={() => handleBatchEdit({ delete: true })}
+                        className="px-2.5 py-1.5 rounded-[8px] border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-medium text-rose-700"
+                      >
+                        {lang === "he" ? "מחק נבחרים" : lang === "th" ? "ลบที่เลือก" : "Delete"}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {filteredProducts.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                  <div className="bg-white rounded-[14px] border border-[#111315]/10 p-10 text-center text-sm text-[#78808A]">
                     {ux.noFilterMatch}
                   </div>
                 ) : (
@@ -2180,9 +2481,17 @@ export default function App() {
                         product={product}
                         index={idx}
                         isHighlighted={hoveredProductId === product.id}
+                        isSelected={selectedIds.includes(product.id)}
                         isEnriching={Boolean(enrichingIds[product.id])}
                         isGeneratingStudio={Boolean(studioGenIds[product.id])}
                         onHover={setHoveredProductId}
+                        onToggleSelect={handleToggleSelect}
+                        onZoomImage={(url, title) => setZoomedImage({ url, title })}
+                        onDragStartCard={setDraggedId}
+                        onDropCard={handleDropCard}
+                        onMoveOrder={handleMoveCardStep}
+                        canMoveUp={idx > 0}
+                        canMoveDown={idx < filteredProducts.length - 1}
                         onEdit={setEditingProduct}
                         onEnrich={handleEnrichSingle}
                         onGenerateStudio={handleGenerateStudioPackshot}
@@ -2331,8 +2640,34 @@ export default function App() {
           product={editingProduct}
           onClose={() => setEditingProduct(null)}
           onUpdated={replaceProductInState}
+          onScanSplit={(updatedScan) => {
+            setActiveScan(updatedScan);
+            refreshScanList().catch(() => {});
+          }}
           onOpenSharePage={openSharePage}
         />
+      )}
+
+      {zoomedImage && (
+        <div
+          className="fixed inset-0 z-50 bg-[#111315]/90 flex items-center justify-center p-4 cursor-zoom-out"
+          onClick={() => setZoomedImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImage(null)}
+            aria-label="Close zoom"
+            className="absolute top-4 end-4 p-2.5 rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomedImage.url}
+            alt={zoomedImage.title}
+            className="max-w-[92vw] max-h-[88vh] object-contain rounded-[12px] bg-white p-2"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
       )}
 
       {showSettings && settings && (
