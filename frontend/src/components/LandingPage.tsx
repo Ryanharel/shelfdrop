@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { BookOpen, Camera, Check, Coins, Mail, Play } from "lucide-react";
+import {
+  BookOpen,
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Mail,
+  Pause,
+  Play,
+} from "lucide-react";
 import { api } from "../api";
 import {
   LanguageSwitcher,
@@ -77,31 +87,44 @@ const SHOWCASE_COPY = {
     shelfTag: "Shelf tag",
     sellLabel: "Sell price",
     profitLabel: "Profit",
-    showcaseTitle: "From retail shelf photo to import-ready spreadsheet",
+    showcaseTitle: "Every stage from shelf photo to live online store",
+    pauseLabel: "Pause slideshow",
+    playLabel: "Resume slideshow",
     tabs: [
       {
         id: "detect",
+        shortLabel: "1. Scan Shelf",
         label: "1. Shelf detection & OCR",
         src: "/showcase/step1-shelf-detect.jpg",
         caption: "Vision AI separates every item on the shelf and reads retail price tags.",
       },
       {
         id: "cards",
+        shortLabel: "2. Catalog & Profit",
         label: "2. Enriched catalog cards",
         src: "/showcase/step2-catalog-cards.jpg",
-        caption: "Cropped packshots, official web galleries, SKUs, and live profit margins.",
+        caption: "Cropped packshots, official web galleries, SKUs, and live net profit per item.",
       },
       {
         id: "sku",
+        shortLabel: "3. SKU & Presets",
         label: "3. SKU Builder & Presets",
         src: "/showcase/step3-sku-presets.jpg",
         caption: "Custom SKU tokens, saved store policies, and #1/#2 live-show title numbering.",
       },
       {
         id: "csv",
+        shortLabel: "4. Store CSV",
         label: "4. Excel & Store CSV",
         src: "/showcase/step4-excel-csv.jpg",
-        caption: "UTF-8 CSV formatted for Shopify, Whatnot, Shopee, Lazada, eBay, and Amazon.",
+        caption: "UTF-8 CSV with SKUs, costs, prices, profit, and HTTPS image URLs.",
+      },
+      {
+        id: "live",
+        shortLabel: "5. Live Store",
+        label: "5. Live published store result",
+        src: "/showcase/step5-store-published.jpg",
+        caption: "Finished product pages published live on Shopify, Whatnot, Shopee, Lazada, eBay & Amazon.",
       },
     ],
   },
@@ -112,31 +135,44 @@ const SHOWCASE_COPY = {
     shelfTag: "ป้ายราคา",
     sellLabel: "ราคาขาย",
     profitLabel: "กำไร",
-    showcaseTitle: "จากภาพชั้นวางสินค้าสู่ไฟล์ CSV พร้อมลงขายจริง",
+    showcaseTitle: "ครบทุกขั้นตอน ตั้งแต่ถ่ายชั้นวางจนขึ้นขายจริงบนร้านออนไลน์",
+    pauseLabel: "หยุดเลื่อนภาพ",
+    playLabel: "เล่นภาพต่อ",
     tabs: [
       {
         id: "detect",
+        shortLabel: "1. สแกนชั้นวาง",
         label: "1. แยกสินค้าและอ่านป้ายราคา",
         src: "/showcase/step1-shelf-detect.jpg",
         caption: "Vision AI แยกสินค้าทีละชิ้นและอ่านราคาป้ายอัตโนมัติ",
       },
       {
         id: "cards",
+        shortLabel: "2. แคตตาล็อก & กำไร",
         label: "2. การ์ดสินค้าพร้อมกำไรสุทธิ",
         src: "/showcase/step2-catalog-cards.jpg",
         caption: "ภาพสินค้า รหัส SKU ต้นทุน ราคาขาย และกำไรสุทธิ",
       },
       {
         id: "sku",
+        shortLabel: "3. SKU & พรีเซ็ต",
         label: "3. ตัวสร้าง SKU และพรีเซ็ต",
         src: "/showcase/step3-sku-presets.jpg",
         caption: "ตั้งรูปแบบ SKU พรีเซ็ตร้านค้า และใส่เลข #1/#2 สำหรับไลฟ์สด",
       },
       {
         id: "csv",
+        shortLabel: "4. ไฟล์ CSV",
         label: "4. ไฟล์ Excel / CSV พร้อมอัปโหลด",
         src: "/showcase/step4-excel-csv.jpg",
         caption: "รองรับภาษาไทยใน Excel พร้อมนำเข้า Shopee, Lazada, Shopify และ Whatnot",
+      },
+      {
+        id: "live",
+        shortLabel: "5. ขึ้นขายจริง",
+        label: "5. ผลลัพธ์หน้าร้านออนไลน์ที่พร้อมขาย",
+        src: "/showcase/step5-store-published.jpg",
+        caption: "หน้าสินค้าจริงพร้อมภาพหลายมุม คำอธิบาย ราคา และปุ่มสั่งซื้อขึ้นขายได้ทุกช่องทาง",
       },
     ],
   },
@@ -147,31 +183,44 @@ const SHOWCASE_COPY = {
     shelfTag: "תווית מדף",
     sellLabel: "מחיר מכירה",
     profitLabel: "רווח",
-    showcaseTitle: "מצילום מדף אמיתי לקובץ CSV מוכן להעלאה לחנות",
+    showcaseTitle: "כל שלב מצילום מדף ועד דף מוצר חי ומוכן למכירה בחנות",
+    pauseLabel: "השהה החלפת תמונות",
+    playLabel: "המשך החלפת תמונות",
     tabs: [
       {
         id: "detect",
+        shortLabel: "1. סריקת מדף",
         label: "1. זיהוי מוצרים ו-OCR",
         src: "/showcase/step1-shelf-detect.jpg",
         caption: "Vision AI מזהה כל פריט על המדף וקורא את המחיר מהתווית.",
       },
       {
         id: "cards",
+        shortLabel: "2. קטלוג ורווח",
         label: "2. כרטיסי קטלוג ורווח נקי",
         src: "/showcase/step2-catalog-cards.jpg",
         caption: "תמונות חתוכות ורשמיות מהרשת, SKU, עלות ומחיר מכירה.",
       },
       {
         id: "sku",
+        shortLabel: "3. SKU ותבניות",
         label: "3. בונה SKU ותבניות",
         src: "/showcase/step3-sku-presets.jpg",
         caption: "מק״ט אוטומטי עם מונה רץ, תבניות משלוח ומספור #1/#2 לשידורי לייב.",
       },
       {
         id: "csv",
+        shortLabel: "4. קובץ CSV",
         label: "4. קובץ Excel ו-CSV לחנויות",
         src: "/showcase/step4-excel-csv.jpg",
         caption: "קובץ מוכן לייבוא ל-Shopify, Whatnot, Shopee, Lazada, eBay ו-Amazon.",
+      },
+      {
+        id: "live",
+        shortLabel: "5. תוצאה בחנות",
+        label: "5. התוצאה הסופית: דף מוצר חי בחנות",
+        src: "/showcase/step5-store-published.jpg",
+        caption: "דפי מוצר מוכנים למכירה ב-Shopify, Whatnot, Shopee, Lazada, eBay ו-Amazon עם תמונות, תיאור ומחיר.",
       },
     ],
   },
@@ -181,9 +230,13 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
   const { lang, t } = useI18n();
   const [plans, setPlans] = useState<PricingPlan[]>(FALLBACK_PLANS);
   const [demoMargin, setDemoMargin] = useState<number>(35);
-  const [activeShot, setActiveShot] = useState<number>(0);
+  const [heroSlide, setHeroSlide] = useState<number>(0);
+  const [heroPaused, setHeroPaused] = useState<boolean>(false);
+  const [heroHovered, setHeroHovered] = useState<boolean>(false);
+  const [activeShot, setActiveShot] = useState<number>(4);
   const [showLiveDemo, setShowLiveDemo] = useState<boolean>(false);
   const sc = SHOWCASE_COPY[lang];
+  const slideCount = sc.tabs.length;
 
   useEffect(() => {
     api
@@ -194,15 +247,31 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
       .catch(() => {});
   }, []);
 
+  // Smooth auto-rotating hero outcome slideshow (pauses on hover or manual pause)
+  useEffect(() => {
+    if (heroPaused || heroHovered) return;
+    const timer = window.setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % slideCount);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [heroPaused, heroHovered, slideCount]);
+
+  const stepHero = (delta: number) => {
+    setHeroSlide((prev) => (prev + delta + slideCount) % slideCount);
+  };
+
   const shelfThb = 169;
   const costUsd = 5.07;
-  const sellNum = lang === "th" ? Math.round(shelfThb * (1 + demoMargin / 100)) : Number((costUsd * (1 + demoMargin / 100)).toFixed(2));
+  const sellNum =
+    lang === "th"
+      ? Math.round(shelfThb * (1 + demoMargin / 100))
+      : Number((costUsd * (1 + demoMargin / 100)).toFixed(2));
   const shelfDisplay = lang === "th" ? `฿${shelfThb}` : `$${costUsd.toFixed(2)}`;
   const sellDisplay = lang === "th" ? `฿${sellNum}` : `$${sellNum.toFixed(2)}`;
   const profitDisplay =
-    lang === "th"
-      ? `+฿${sellNum - shelfThb}`
-      : `+$${(sellNum - costUsd).toFixed(2)}`;
+    lang === "th" ? `+฿${sellNum - shelfThb}` : `+$${(sellNum - costUsd).toFixed(2)}`;
+
+  const currentHeroTab = sc.tabs[heroSlide];
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#111315]">
@@ -252,10 +321,10 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
         </div>
       </header>
 
-      {/* Hero Section */}
+      {/* Hero Section — Auto-Rotating Full Outcome Showcase */}
       <section className="pt-10 pb-14 sm:pt-16 sm:pb-20 border-b border-[#111315]/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 space-y-5">
+          <div className="lg:col-span-5 space-y-5">
             <h1 className="text-4xl sm:text-5xl font-semibold leading-[1.1] tracking-tight text-[#111315]">
               {t.heroTitle1} <span className="text-[#C93D1D]">{t.heroTitle2}</span>
             </h1>
@@ -299,15 +368,99 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
             </div>
           </div>
 
-          {/* Right: Real Shelf Detection Screenshot + Live Margin Calculator */}
-          <div className="lg:col-span-6">
-            <div className="bg-white rounded-[16px] border border-[#111315]/10 overflow-hidden shadow-[0_1px_3px_rgba(17,19,21,0.04),0_12px_28px_rgba(17,19,21,0.05)]">
-              <img
-                src="/showcase/step1-shelf-detect.jpg"
-                alt="ShelfDrop AI scanning a retail shelf photo into individual product SKUs and prices"
-                className="w-full h-auto block border-b border-[#111315]/10"
-              />
-              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          {/* Right: Auto-Rotating 5-Stage Result Showcase (Detection -> Catalog -> SKU -> CSV -> Live Store) */}
+          <div className="lg:col-span-7">
+            <div
+              onMouseEnter={() => setHeroHovered(true)}
+              onMouseLeave={() => setHeroHovered(false)}
+              className="bg-white rounded-[16px] border border-[#111315]/10 overflow-hidden shadow-[0_1px_3px_rgba(17,19,21,0.04),0_12px_28px_rgba(17,19,21,0.05)]"
+            >
+              {/* Top stage header & manual controls */}
+              <div className="px-4 py-3 bg-[#F3F2EE] border-b border-[#111315]/10 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-semibold text-[#111315] truncate">
+                    {currentHeroTab.label}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0" dir="ltr">
+                  <span className="text-xs font-mono-num text-[#78808A] me-1.5">
+                    {heroSlide + 1}/{slideCount}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => stepHero(-1)}
+                    aria-label="Previous slide"
+                    className="p-1.5 rounded-[8px] bg-white border border-[#111315]/10 text-[#111315] hover:bg-[#FAF9F6] transition-colors"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeroPaused((p) => !p)}
+                    aria-label={heroPaused ? sc.playLabel : sc.pauseLabel}
+                    className="p-1.5 rounded-[8px] bg-white border border-[#111315]/10 text-[#111315] hover:bg-[#FAF9F6] transition-colors"
+                  >
+                    {heroPaused ? (
+                      <Play className="w-3.5 h-3.5" />
+                    ) : (
+                      <Pause className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepHero(1)}
+                    aria-label="Next slide"
+                    className="p-1.5 rounded-[8px] bg-white border border-[#111315]/10 text-[#111315] hover:bg-[#FAF9F6] transition-colors"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Rotating Result Image Stage (fixed aspect ratio so zero layout shift!) */}
+              <div className="relative aspect-[1200/760] bg-[#FAF9F6] overflow-hidden border-b border-[#111315]/10">
+                {sc.tabs.map((tab, idx) => (
+                  <img
+                    key={tab.id}
+                    src={tab.src}
+                    alt={tab.caption}
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+                      idx === heroSlide ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+                    }`}
+                  />
+                ))}
+              </div>
+
+              {/* Caption + Clickable 5-Stage Selector Pills */}
+              <div className="px-4 py-3 bg-[#FAF9F6] border-b border-[#111315]/10 space-y-2.5">
+                <p className="text-xs sm:text-sm text-[#4B525A]">{currentHeroTab.caption}</p>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {sc.tabs.map((tab, idx) => {
+                    const active = idx === heroSlide;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setHeroSlide(idx);
+                          setHeroPaused(true);
+                        }}
+                        className={`px-2 py-1.5 rounded-[8px] text-[11px] font-medium truncate border transition-colors ${
+                          active
+                            ? "bg-[#111315] border-[#111315] text-white"
+                            : "bg-white border-[#111315]/10 text-[#4B525A] hover:text-[#111315]"
+                        }`}
+                        title={tab.label}
+                      >
+                        {tab.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Interactive Live Margin Bar */}
+              <div className="px-4 py-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-5 text-xs">
                   <div>
                     <div className="text-[#78808A]">{sc.shelfTag}</div>
@@ -364,8 +517,8 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
         </div>
       </section>
 
-      {/* 4 Real Product Screenshots Showcase */}
-      <section id="showcase" className="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
+      {/* 5-Stage Detailed Visual Walkthrough (Defaults to #5 Live Store Result) */}
+      <section id="showcase" className="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#111315] max-w-xl">
             {sc.showcaseTitle}
@@ -379,7 +532,7 @@ export const LandingPage: React.FC<Props> = ({ onStartAuth }) => {
           </a>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
           {sc.tabs.map((tab, i) => (
             <button
               key={tab.id}
