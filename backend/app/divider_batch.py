@@ -364,7 +364,7 @@ def run_divider_batch_pipeline(
                 enrich_product_from_web(
                     prod,
                     integrations=integrations,
-                    auto_select_web_image=False,  # Keep seller's own multi-angle photos primary!
+                    auto_select_web_image=settings.auto_select_web_image,
                     lang=lang,
                 )
             except Exception:

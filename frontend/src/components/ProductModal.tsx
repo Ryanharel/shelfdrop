@@ -398,6 +398,7 @@ export const ProductModal: React.FC<Props> = ({
               <img
                 src={previewUrl}
                 alt={title}
+                referrerPolicy="no-referrer"
                 onClick={() => setLightboxUrl(previewUrl)}
                 className="max-h-full max-w-full object-contain cursor-zoom-in"
                 onError={(e) => {
@@ -513,7 +514,7 @@ export const ProductModal: React.FC<Props> = ({
                           }}
                           className="w-full aspect-square overflow-hidden block"
                         >
-                          <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                          <img src={imgUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                         </button>
                         <div className="flex items-center justify-between gap-0.5 pt-0.5 border-t border-[#111315]/10">
                           <button

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 import re
 import statistics
@@ -9,6 +10,8 @@ from urllib.parse import quote_plus
 
 import httpx
 
+from .cloud_storage import upload_public_crop_bytes
+from .config import KNOWN_BRANDS
 from .db import get_enrichment_cache, set_enrichment_cache
 from .models import ProductItem, UserIntegrations, WebMatch
 
@@ -89,7 +92,77 @@ STOP_WORDS = {
 
 
 def _tokenize(text: str) -> List[str]:
-    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(t) >= 2]
+    # Support Latin, Hebrew, and Thai tokens so localized titles are never scored as empty
+    return [
+        t
+        for t in re.findall(r"[a-z0-9\u0590-\u05ff\u0e00-\u0e7f]+", (text or "").lower())
+        if len(t) >= 2
+    ]
+
+
+_KNOWN_MAJOR_BRANDS = {b.lower() for b in KNOWN_BRANDS} | {
+    "nike", "adidas", "zara", "uniqlo", "hm", "h&m", "mango", "levis", "puma",
+    "converse", "vans", "new balance", "ralph lauren", "calvin klein", "tommy hilfiger",
+    "lululemon", "apple", "samsung", "sony", "dyson", "sephora", "mac", "dior", "chanel",
+    "gucci", "prada", "coach", "michael kors", "nivea", "axe", "rexona", "dove", "garnier",
+    "loreal", "l'oreal", "maybelline", "cerave", "cetaphil", "la roche-posay", "bioderma",
+    "vaseline", "gillette", "gatsby", "taft", "schwarzkopf", "shiseido", "laneige", "innisfree",
+    "mediheal", "rojukiss", "srichand", "mizumi", "banobagi", "eucerin", "neutrogena",
+}
+
+
+def _is_major_brand(brand: str) -> bool:
+    b = (brand or "").strip().lower()
+    if not b:
+        return False
+    return b in _KNOWN_MAJOR_BRANDS or any(mb in b for mb in _KNOWN_MAJOR_BRANDS if len(mb) >= 4)
+
+
+def _mirror_web_image_to_cdn(url: str, product_id: str, slot_idx: int = 0) -> Optional[str]:
+    """
+    Fetches a third-party web packshot server-side (no browser Referer so Shopee/Lazada/Zara/Shopify
+    hotlink protection never returns 403), validates it is a real crisp image (>=220px),
+    and mirrors it into our own public Supabase Storage CDN for 100% reliable browser & CSV loading.
+    """
+    if not url or not url.startswith("http"):
+        return None
+    if "supabase.co/storage/v1/object/public/" in url:
+        return url
+    try:
+        from PIL import Image, ImageOps
+
+        hdrs = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        }
+        with httpx.Client(timeout=8.0, follow_redirects=True) as client:
+            r = client.get(url, headers=hdrs)
+            if r.status_code != 200 or len(r.content) < 2500 or len(r.content) > 12 * 1024 * 1024:
+                return None
+            ct = (r.headers.get("content-type") or "").lower()
+            if "svg" in ct or "html" in ct or "text/" in ct:
+                return None
+
+            im = ImageOps.exif_transpose(Image.open(io.BytesIO(r.content))).convert("RGB")
+            w, h = im.size
+            if w < 220 or h < 220:
+                return None
+            im.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            im.save(out, format="JPEG", quality=88)
+            url_hash = hashlib.sha1(url.encode("utf-8")).hexdigest()[:10]
+            fname = f"web_{product_id}_{slot_idx}_{url_hash}.jpg"
+            mirrored_url = upload_public_crop_bytes(fname, out.getvalue(), "image/jpeg")
+            # On Vercel/serverless, only swap to the mirrored URL if it actually uploaded to public HTTPS CDN
+            if mirrored_url and mirrored_url.startswith("http"):
+                return mirrored_url
+            return url
+    except Exception as exc:
+        logger.debug("Mirror web image failed for %s: %s", url[:80], exc)
+        return None
 
 
 def _extract_sizes(text: str) -> set[str]:
@@ -159,13 +232,18 @@ def _score_product_match(product: ProductItem, candidate_title: str, image_url: 
 
     score = 0.0
 
-    # 1. Brand check (strictest filter — wrong brand gets heavy penalty)
+    # 1. Brand check: strict for major global retail brands; gentle for tiny boutique/local labels
+    #    so an unindexed boutique garment label never nukes 100 valid visual/title matches to 0.05!
     if brand_tokens:
         brand_hits = sum(1 for bt in brand_tokens if bt in cand_tokens or bt in cand_low)
         brand_ratio = brand_hits / float(len(brand_tokens))
         if brand_ratio == 0:
-            return 0.05  # Almost certainly wrong product!
-        score += 0.35 * brand_ratio
+            if _is_major_brand(product.brand):
+                return 0.05  # Wrong major brand (e.g. Nike vs Adidas, Nivea vs Axe)
+            # Boutique / unindexed local label: allow strong title overlap to pass cleanly
+            score += 0.08
+        else:
+            score += 0.35 * brand_ratio
     else:
         score += 0.15
 
@@ -437,31 +515,58 @@ def _search_serpapi(
                         if best_meta is None or score > best_meta["score"]:
                             best_meta = {"title": title, "image_url": thumb or None, "score": score}
 
-            # 1B: High-Res Official Gallery Packshots via SerpAPI Google Images (ALWAYS fetch multi-angle official photos!)
+    # 1B: High-Res Official Gallery Packshots via SerpAPI Google Images (ALWAYS fetch multi-angle official photos!)
             r_img = client.get(
                 "https://serpapi.com/search.json",
                 params={
                     "engine": "google_images",
-                    "q": f"{query} official product photo",
+                    "q": f"{query} product photo",
                     "api_key": api_key,
-                    "num": 8,
+                    "num": 10,
                 },
             )
             if r_img.status_code == 200:
-                for im in (r_img.json().get("images_results") or [])[:8]:
+                for im in (r_img.json().get("images_results") or [])[:10]:
                     orig = (im.get("original") or im.get("thumbnail") or "").strip()
                     im_title = (im.get("title") or "").strip()
                     ow = int(im.get("original_width") or 0)
                     oh = int(im.get("original_height") or 0)
                     if not orig.startswith("http"):
                         continue
-                    if ow > 0 and (ow < 280 or oh < 280):
+                    if ow > 0 and (ow < 260 or oh < 260):
                         continue
                     sc = _score_product_match(product, im_title or query, orig)
-                    if sc >= 0.30:
-                        # Prefer crisp high-res official store photos above small shopping thumbnails
+                    if sc >= 0.24:
                         hi_bonus = 0.10 if ow >= 500 else 0.03
                         scored_images.append((min(1.0, sc + hi_bonus), orig))
+
+            # 1C: Boutique-brand fallback — if query included an unindexed boutique brand and yielded <2 images,
+            #     automatically retry Google Images using just the descriptive product title!
+            if len(scored_images) < 2 and product.brand and not _is_major_brand(product.brand):
+                title_only = (product.title or "").strip()
+                if title_only and title_only.lower() != query.lower():
+                    r_fb = client.get(
+                        "https://serpapi.com/search.json",
+                        params={
+                            "engine": "google_images",
+                            "q": f"{title_only} product",
+                            "api_key": api_key,
+                            "num": 8,
+                        },
+                    )
+                    if r_fb.status_code == 200:
+                        for im in (r_fb.json().get("images_results") or [])[:8]:
+                            orig = (im.get("original") or im.get("thumbnail") or "").strip()
+                            im_title = (im.get("title") or "").strip()
+                            ow = int(im.get("original_width") or 0)
+                            oh = int(im.get("original_height") or 0)
+                            if not orig.startswith("http"):
+                                continue
+                            if ow > 0 and (ow < 260 or oh < 260):
+                                continue
+                            sc = _score_product_match(product, im_title or title_only, orig)
+                            if sc >= 0.22:
+                                scored_images.append((min(0.95, sc + 0.06), orig))
     except Exception as exc:
         logger.debug("SerpAPI lookup failed for %r: %s", query, exc)
 
@@ -885,20 +990,37 @@ def enrich_product_from_web(
     if spec_parts:
         product.specs = " | ".join(spec_parts[:4])
 
+    # Verify & mirror top 3 winning web photos into our own Supabase Storage CDN so browsers & CSV
+    # imports NEVER hit 403 hotlink blocks (Shopee/Lazada/Zara/SHEIN) or silently fall back to the upload!
+    verified_gallery: List[str] = []
+    mirrored_count = 0
+    for cand_url in dedup_images[:8]:
+        if mirrored_count < 3:
+            mirrored = _mirror_web_image_to_cdn(cand_url, product.id, slot_idx=mirrored_count)
+            if mirrored:
+                verified_gallery.append(mirrored)
+                mirrored_count += 1
+                continue
+        # Keep remaining unmirrored candidates only after we've tried mirroring top ones
+        if mirrored_count >= 3:
+            verified_gallery.append(cand_url)
+
+    # If mirroring failed on all candidates (e.g. local disk/network quirk), keep raw dedup_images
+    final_web_images = verified_gallery if verified_gallery else dedup_images[:8]
+
     product.web_matches = dedup_matches[:8]
-    product.web_image_candidates = dedup_images[:8]
+    product.web_image_candidates = final_web_images[:8]
     product.web_match_score = round(best_img_score, 3)
 
-    if dedup_images:
-        # Always upgrade web_image_url to the highest-scoring exact match
-        product.web_image_url = dedup_images[0]
+    if final_web_images:
+        product.web_image_url = final_web_images[0]
 
     prefer_web = (
         integrations.auto_select_web_image
         if integrations is not None
         else auto_select_web_image
     )
-    if prefer_web and product.web_image_url and best_img_score >= 0.30:
+    if prefer_web and product.web_image_url and best_img_score >= 0.22:
         product.selected_image_mode = "web"
 
     tag_set = set(product.tags)
@@ -915,13 +1037,13 @@ def enrich_product_from_web(
 
     # Persist verified results to 14-day Shared Enrichment Cache so future scans cost 0 SerpAPI credits!
     save_key = cache_key or _build_cache_key(query, lang)
-    if save_key and dedup_images and best_img_score >= 0.35:
+    if save_key and final_web_images and best_img_score >= 0.30:
         set_enrichment_cache(
             cache_key=save_key,
             query_norm=query,
             lang=lang,
             payload={
-                "web_image_candidates": dedup_images[:8],
+                "web_image_candidates": final_web_images[:8],
                 "web_matches": [m.model_dump() for m in dedup_matches[:8]],
                 "web_match_score": round(best_img_score, 3),
                 "market_price": product.market_price,

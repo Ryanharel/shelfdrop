@@ -68,13 +68,13 @@ def _build_otp_email_copy(code: str, lang: str) -> Tuple[str, str, str]:
             f"הקוד תקף למשך {OTP_TTL_MINUTES} דקות.\n"
         )
         html = f"""
-        <div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
-          <h2 style="color:#4f46e5;margin-top:0;">ShelfDrop AI — קוד אימות</h2>
-          <p style="color:#334155;font-size:15px;">השתמש בקוד הבא כדי להיכנס לחשבון האישי שלך:</p>
-          <div style="background:#eef2ff;color:#312e81;font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;border-radius:12px;margin:20px 0;">
+        <div dir="rtl" style="font-family:Heebo,Arial,sans-serif;max-width:480px;margin:auto;padding:24px;background:#FAF9F6;border:1px solid #E6E3DC;border-radius:14px;">
+          <h2 style="color:#111315;margin-top:0;font-size:20px;">ShelfDrop AI — קוד אימות</h2>
+          <p style="color:#4B525A;font-size:15px;">השתמש בקוד הבא כדי להיכנס לחשבון האישי שלך:</p>
+          <div style="background:#111315;color:#FFFFFF;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;border-radius:10px;margin:20px 0;font-family:monospace;">
             {code}
           </div>
-          <p style="color:#64748b;font-size:12px;">הקוד תקף למשך {OTP_TTL_MINUTES} דקות בלבד.</p>
+          <p style="color:#78808A;font-size:12px;">הקוד תקף למשך {OTP_TTL_MINUTES} דקות בלבד.</p>
         </div>
         """
         return subject, plain, html
@@ -87,13 +87,13 @@ def _build_otp_email_copy(code: str, lang: str) -> Tuple[str, str, str]:
             f"รหัสนี้มีอายุ {OTP_TTL_MINUTES} นาที\n"
         )
         html = f"""
-        <div style="font-family:'Noto Sans Thai',Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
-          <h2 style="color:#4f46e5;margin-top:0;">ShelfDrop AI — รหัสยืนยันเข้าสู่ระบบ</h2>
-          <p style="color:#334155;font-size:15px;">กรอกรหัส 6 หลักด้านล่างเพื่อเข้าสู่บัญชีร้านค้าของคุณ:</p>
-          <div style="background:#eef2ff;color:#312e81;font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;border-radius:12px;margin:20px 0;">
+        <div style="font-family:'Noto Sans Thai',Arial,sans-serif;max-width:480px;margin:auto;padding:24px;background:#FAF9F6;border:1px solid #E6E3DC;border-radius:14px;">
+          <h2 style="color:#111315;margin-top:0;font-size:20px;">ShelfDrop AI — รหัสยืนยันเข้าสู่ระบบ</h2>
+          <p style="color:#4B525A;font-size:15px;">กรอกรหัส 6 หลักด้านล่างเพื่อเข้าสู่บัญชีร้านค้าของคุณ:</p>
+          <div style="background:#111315;color:#FFFFFF;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;border-radius:10px;margin:20px 0;font-family:monospace;">
             {code}
           </div>
-          <p style="color:#64748b;font-size:12px;">รหัสนี้ใช้ได้ภายใน {OTP_TTL_MINUTES} นาทีเท่านั้น</p>
+          <p style="color:#78808A;font-size:12px;">รหัสนี้ใช้ได้ภายใน {OTP_TTL_MINUTES} นาทีเท่านั้น</p>
         </div>
         """
         return subject, plain, html
@@ -107,13 +107,13 @@ def _build_otp_email_copy(code: str, lang: str) -> Tuple[str, str, str]:
         f"If you did not request this code, you can safely ignore this email.\n"
     )
     html = f"""
-    <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
-      <h2 style="color:#4f46e5;margin-top:0;">ShelfDrop AI — Verification Code</h2>
-      <p style="color:#334155;font-size:15px;">Enter this 6-digit code to sign in to your private seller workspace:</p>
-      <div style="background:#eef2ff;color:#312e81;font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;border-radius:12px;margin:20px 0;">
+    <div style="font-family:'Plus Jakarta Sans',Arial,sans-serif;max-width:480px;margin:auto;padding:24px;background:#FAF9F6;border:1px solid #E6E3DC;border-radius:14px;">
+      <h2 style="color:#111315;margin-top:0;font-size:20px;">ShelfDrop AI — Verification Code</h2>
+      <p style="color:#4B525A;font-size:15px;">Enter this 6-digit code to sign in to your private seller workspace:</p>
+      <div style="background:#111315;color:#FFFFFF;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;border-radius:10px;margin:20px 0;font-family:monospace;">
         {code}
       </div>
-      <p style="color:#64748b;font-size:12px;">This code is valid for {OTP_TTL_MINUTES} minutes.</p>
+      <p style="color:#78808A;font-size:12px;">This code is valid for {OTP_TTL_MINUTES} minutes.</p>
     </div>
     """
     return subject, plain, html
@@ -203,30 +203,62 @@ def create_and_send_otp(raw_email: str, lang: str = "en") -> dict:
     )
 
 
+def _otp_err(key: str, lang: str) -> str:
+    table = {
+        "invalid_format": {
+            "en": "Please enter a valid 6-digit code.",
+            "th": "กรุณากรอกรหัสยืนยัน 6 หลักให้ถูกต้อง",
+            "he": "נא להזין קוד תקין בן 6 ספרות.",
+        },
+        "no_active": {
+            "en": "No active verification code found. Please request a new code.",
+            "th": "ไม่พบรหัสยืนยันที่ใช้งานได้ กรุณาขอรหัสใหม่อีกครั้ง",
+            "he": "לא נמצא קוד אימות פעיל. נא לבקש קוד חדש.",
+        },
+        "too_many": {
+            "en": "Too many incorrect attempts. Please request a new code.",
+            "th": "กรอกรหัสผิดหลายครั้งเกินไป กรุณาขอรหัสใหม่",
+            "he": "בוצעו יותר מדי ניסיונות שגויים. נא לבקש קוד חדש.",
+        },
+        "expired": {
+            "en": "This verification code has expired. Please request a new code.",
+            "th": "รหัสยืนยันหมดอายุแล้ว กรุณาขอรหัสใหม่อีกครั้ง",
+            "he": "תוקף הקוד פג. נא ללחוץ על 'שלח קוד שוב'.",
+        },
+        "invalid_code": {
+            "en": "Incorrect verification code. Please check your Gmail and try again.",
+            "th": "รหัสยืนยันไม่ถูกต้อง กรุณาตรวจสอบใน Gmail แล้วลองอีกครั้ง",
+            "he": "קוד האימות שגוי. בדוק את המייל ונסה שוב.",
+        },
+    }
+    row = table.get(key, {})
+    return row.get(lang, row.get("en", "Verification failed."))
+
+
 def verify_otp_and_create_session(raw_email: str, raw_code: str, lang: str = "en") -> Tuple[dict, str]:
     email = validate_gmail_address(raw_email, lang=lang)
     code = (raw_code or "").strip()
     if not re.fullmatch(r"\d{6}", code):
-        raise HTTPException(status_code=400, detail="Please enter a valid 6-digit code.")
+        raise HTTPException(status_code=400, detail=_otp_err("invalid_format", lang))
 
     now = datetime.now(timezone.utc)
     row = get_latest_active_otp(email)
 
     if not row:
-        raise HTTPException(status_code=400, detail="No active verification code found. Request a new code.")
+        raise HTTPException(status_code=400, detail=_otp_err("no_active", lang))
 
     if int(row["attempts"]) >= 5:
         mark_otp_used(int(row["id"]))
-        raise HTTPException(status_code=429, detail="Too many failed attempts. Request a new code.")
+        raise HTTPException(status_code=429, detail=_otp_err("too_many", lang))
 
     expires_at = datetime.fromisoformat(row["expires_at"])
     if now > expires_at:
         mark_otp_used(int(row["id"]))
-        raise HTTPException(status_code=400, detail="Verification code expired. Request a new code.")
+        raise HTTPException(status_code=400, detail=_otp_err("expired", lang))
 
     if _hash_otp(email, code) != row["code_hash"]:
         increment_otp_attempts(int(row["id"]), int(row["attempts"]))
-        raise HTTPException(status_code=401, detail="Invalid verification code. Please try again.")
+        raise HTTPException(status_code=401, detail=_otp_err("invalid_code", lang))
 
     mark_otp_used(int(row["id"]))
 

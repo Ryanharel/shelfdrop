@@ -225,10 +225,19 @@ export const ProductCard: React.FC<Props> = ({
         <img
           src={activeImg}
           alt={product.title}
+          referrerPolicy="no-referrer"
           onClick={() => onEdit(product)}
           className="w-full h-full object-contain cursor-pointer"
           onError={(e) => {
-            (e.currentTarget as HTMLImageElement).src = product.studio_crop_url;
+            const el = e.currentTarget as HTMLImageElement;
+            const tried = Number(el.dataset.fbIdx || "0");
+            const nextCand = webPhotos.find((u, i) => i >= tried && u !== el.src);
+            if (nextCand) {
+              el.dataset.fbIdx = String(tried + 1);
+              el.src = nextCand;
+            } else if (el.src !== product.studio_crop_url) {
+              el.src = product.studio_crop_url;
+            }
           }}
         />
 
@@ -273,7 +282,7 @@ export const ProductCard: React.FC<Props> = ({
               }`}
               title={c.verifiedWeb}
             >
-              <img src={url} alt="" className="w-full h-full object-contain" />
+              <img src={url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-contain" />
             </button>
           );
         })}
